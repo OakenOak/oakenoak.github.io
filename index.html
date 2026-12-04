@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Czech Decliner</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --hover: #283548; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --success: #4ade80; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); margin: 0; padding: 20px; display: flex; justify-content: center; }
+    .container { width: 100%; max-width: 640px; }
+    h1 { font-size: 1.5rem; margin-bottom: 6px; text-align: center; }
+    .subtitle { text-align: center; color: var(--muted); font-size: 0.85rem; margin-bottom: 18px; }
+    .search-box { display: flex; gap: 8px; margin-bottom: 14px; }
+    input { flex: 1; padding: 14px; font-size: 16px; border-radius: 10px; border: 1px solid #334155; background: var(--card); color: var(--text); outline: none; }
+    input:focus { border-color: var(--accent); }
+    button { padding: 14px 20px; font-size: 16px; font-weight: 600; border-radius: 10px; border: none; background: var(--accent); color: #0f172a; cursor: pointer; }
+    button:active { opacity: 0.85; }
+    .status { text-align: center; color: var(--muted); margin: 12px 0; font-size: 0.9rem; }
+    .card { background: var(--card); border-radius: 12px; padding: 8px 16px; margin-bottom: 12px; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 12px 8px; border-bottom: 1px solid #334155; gap: 12px; cursor: pointer; border-radius: 8px; transition: background 0.15s; user-select: none; }
+    .row:hover { background: var(--hover); }
+    .row:last-child { border-bottom: none; }
+    .word { font-weight: 700; font-size: 1.1rem; color: var(--accent); }
+    .tag { font-size: 0.85rem; color: var(--muted); text-align: right; }
+    .copied-badge { color: var(--success); font-weight: 600; font-size: 0.85rem; }
+    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--success); color: #0f172a; padding: 10px 20px; border-radius: 999px; font-weight: 700; font-size: 0.9rem; opacity: 0; pointer-events: none; transition: opacity 0.2s; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🇨🇿 Czech Declension Tool</h1>
+    <div class="subtitle">Tap any result row to copy • Works offline for saved words</div>
+    <form class="search-box" id="form">
+      <input type="text" id="wordInput" placeholder="Enter any Czech word (e.g., město, psa)..." required autocomplete="off" />
+      <button type="submit">Decline</button>
+    </form>
+    <div class="status" id="status"></div>
+    <div id="results"></div>
+  </div>
+  <div class="toast" id="toast">Copied!</div>
+
+  <script>
+    const POS = { N: "Noun", A: "Adjective", P: "Pronoun", C: "Numeral", V: "Verb", D: "Adverb" };
+    const GENDER = { M: "Masc. Anim.", I: "Masc. Inanim.", F: "Feminine", N: "Neuter" };
+    const NUMBER = { S: "Singular", P: "Plural", D: "Dual" };
+    const CASE = {
+      "1": "1. Nominative (kdo/co)", "2": "2. Genitive (koho/čeho)",
+      "3": "3. Dative (komu/čemu)", "4": "4. Accusative (koho/co)",
+      "5": "5. Vocative (oslovení)", "6": "6. Locative (o kom/čem)",
+      "7": "7. Instrumental (kým/čím)"
+    };
+
+    const CACHE_PREFIX = "cz_decliner_v1_";
+
+    function decodeTag(tag) {
+      if (tag.length < 5) return tag;
+      return [POS[tag[0]], GENDER[tag[2]], NUMBER[tag[3]], CASE[tag[4]]].filter(Boolean).join(" • ");
+    }
+
+    // One-tap copy handler with toast feedback
+    function copyWord(word, tagElement, originalTagText) {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(word);
+      } else {
+        const textArea = document.createElement("textarea");
+        textArea.value = word;
+        textArea.style.position = "fixed";
+        textArea.style.opacity = "0";
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textArea);
+      }
+
+      const toast = document.getElementById("toast");
+      toast.textContent = `Copied "${word}"`;
+      toast.classList.add("show");
+      tagElement.innerHTML = `<span class="copied-badge">✓ Copied</span>`;
+
+      setTimeout(() => {
+        toast.classList.remove("show");
+        tagElement.textContent = originalTagText;
+      }, 1200);
+    }
+
+    function renderResults(rawWord, cleanLemma, forms, isOfflineCache) {
+      const status = document.getElementById("status");
+      const resultsDiv = document.getElementById("results");
+      resultsDiv.innerHTML = "";
+
+      const sourceNote = isOfflineCache ? " (Offline saved copy)" : "";
+      status.textContent = cleanLemma.toLowerCase() !== rawWord.toLowerCase()
+        ? `Base word: "${cleanLemma}" (from "${rawWord}")${sourceNote}`
+        : `Showing forms for "${cleanLemma}"${sourceNote}`;
+
+      const card = document.createElement("div");
+      card.className = "card";
+
+      forms.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "row";
+        const readableTag = decodeTag(item.tag);
+
+        const wordSpan = document.createElement("span");
+        wordSpan.className = "word";
+        wordSpan.textContent = item.form;
+
+        const tagSpan = document.createElement("span");
+        tagSpan.className = "tag";
+        tagSpan.textContent = readableTag;
+
+        row.appendChild(wordSpan);
+        row.appendChild(tagSpan);
+        row.addEventListener("click", () => copyWord(item.form, tagSpan, readableTag));
+        card.appendChild(row);
+      });
+
+      resultsDiv.appendChild(card);
+    }
+
+    document.getElementById("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const rawWord = document.getElementById("wordInput").value.trim();
+      if (!rawWord) return;
+
+      const status = document.getElementById("status");
+      const resultsDiv = document.getElementById("results");
+      resultsDiv.innerHTML = "";
+      status.textContent = "Looking up declensions...";
+
+      const cacheKey = CACHE_PREFIX + rawWord.toLowerCase();
+
+      try {
+        // Step 1: Detect base lemma via LINDAT MorphoDiTa /analyze
+        const analyzeUrl = `https://cuni.cz{encodeURIComponent(rawWord)}&output=json`;
+        const analyzeRes = await fetch(analyzeUrl);
+        const analyzeData = await analyzeRes.json();
+        const detectedLemma = analyzeData?.result?.[0]?.[0]?.lemma || rawWord;
+        const cleanLemma = detectedLemma.split("-")[0].split("_")[0];
+
+        // Step 2: Generate all declensions via LINDAT MorphoDiTa /generate
+        const genUrl = `https://cuni.cz{encodeURIComponent(cleanLemma)}&output=json`;
+        const genRes = await fetch(genUrl);
+        const genData = await genRes.json();
+        const forms = genData?.result?.[0] || [];
+
+        if (!forms.length) {
+          status.textContent = `No declensions found for "${rawWord}".`;
+          return;
+        }
+
+        // Save result to localStorage for offline lookups later
+        const payload = { cleanLemma, forms };
+        localStorage.setItem(cacheKey, JSON.stringify(payload));
+        localStorage.setItem(CACHE_PREFIX + cleanLemma.toLowerCase(), JSON.stringify(payload));
+
+        renderResults(rawWord, cleanLemma, forms, false);
+      } catch (err) {
+        // Fallback to localStorage if offline or server unreachable
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          renderResults(rawWord, parsed.cleanLemma, parsed.forms, true);
+        } else {
+          status.textContent = "You are offline and this word hasn't been looked up yet.";
+        }
+      }
+    });
+
+    // Register inline Service Worker so the app shell opens offline when hosted over HTTPS
+    if ("serviceWorker" in navigator && window.location.protocol === "https:") {
+      const swCode = `
+        const CACHE_NAME = "czech-decliner-shell-v1";
+        self.addEventListener("install", (e) => {
+          e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll([self.location.href])));
+        });
+        self.addEventListener("fetch", (e) => {
+          if (e.request.mode === "navigate") {
+            e.respondWith(fetch(e.request).catch(() => caches.match(self.location.href)));
+          }
+        });
+      `;
+      const blob = new Blob([swCode], { type: "application/javascript" });
+      navigator.serviceWorker.register(URL.createObjectURL(blob)).catch(() => {});
+    }
+  </script>
+</body>
+</html>
