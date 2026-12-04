@@ -537,13 +537,13 @@
       const cacheKey = CACHE_PREFIX + rawWord.toLowerCase();
 
       try {
-        const analyzeUrl = `https://cuni.cz{encodeURIComponent(rawWord)}&output=json`;
+        const analyzeUrl = "http://lindat.mff.cuni.cz/services/morphodita/api/generate";
         const analyzeRes = await fetch(analyzeUrl);
         const analyzeData = await analyzeRes.json();
         const detectedLemma = analyzeData?.result?.[0]?.[0]?.lemma || rawWord;
         const cleanLemma = detectedLemma.split("-")[0].split("_")[0];
 
-        const genUrl = `https://cuni.cz{encodeURIComponent(cleanLemma)}&output=json`;
+        const genUrl = "http://lindat.mff.cuni.cz/services/morphodita/api/generate";
         const genRes = await fetch(genUrl);
         const genData = await genRes.json();
         const forms = genData?.result?.[0] || [];
