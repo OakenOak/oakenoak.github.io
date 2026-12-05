@@ -62,7 +62,7 @@
     .input-wrapper { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
     input[type="text"] {
       width: 100%;
-      padding: 14px 40px 14px 14px;
+      padding: 14px 42px 14px 14px;
       font-size: 16px;
       border-radius: 10px;
       border: 1px solid var(--border);
@@ -89,6 +89,7 @@
       cursor: pointer;
       padding: 0;
       line-height: 1;
+      z-index: 2;
     }
     .clear-input-btn:hover { border-color: var(--accent); color: var(--accent); }
     button.primary {
@@ -155,7 +156,7 @@
       <h1>🇨🇿 Czech Declension Tool</h1>
       <div class="header-controls">
         <button type="button" class="icon-btn" id="quizToggleBtn">🎯 Quiz</button>
-        <button type="button" class="icon-btn" id="themeToggleBtn">☀️ Light</button>
+        <button type="button" class="icon-btn" id="themeToggleBtn">☀️ White</button>
       </div>
     </div>
     <div class="subtitle" id="subtitleText">Tap speaker to listen • Tap row to copy</div>
@@ -163,7 +164,7 @@
     <div id="lookupView">
       <form class="search-box" id="form">
         <div class="input-wrapper">
-          <input type="text" id="wordInput" placeholder="Enter Czech word (e.g., město, psa)..." required autocomplete="off" />
+          <input type="text" id="wordInput" placeholder="Enter Czech word (e.g., hrad, město, psa)..." required autocomplete="off" />
           <button type="button" class="clear-input-btn" id="clearInputBtn" aria-label="Clear word">✕</button>
         </div>
         <button type="submit" class="primary">Decline</button>
@@ -282,7 +283,7 @@
       "7": "s, za, před, pod, nad, mezi"
     };
 
-    const CACHE_PREFIX = "cz_decliner_v1_";
+    const CACHE_PREFIX = "cz_decliner_v2_";
     const HISTORY_KEY = "cz_decliner_history_v1";
     const THEME_KEY = "cz_decliner_theme_v1";
     const MAX_HISTORY = 12;
@@ -306,7 +307,9 @@
 
     wordInput.addEventListener("input", updateClearButton);
 
-    clearInputBtn.addEventListener("click", () => {
+    clearInputBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       wordInput.value = "";
       updateClearButton();
       currentForms = [];
@@ -326,7 +329,9 @@
 
     quizAnswerInput.addEventListener("input", updateQuizClearButton);
 
-    clearQuizInputBtn.addEventListener("click", () => {
+    clearQuizInputBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       quizAnswerInput.value = "";
       updateQuizClearButton();
       quizAnswerInput.focus();
@@ -585,13 +590,12 @@
       genderBar.style.display = "none";
       status.textContent = "Looking up declensions...";
 
-      const cacheKey = CACHE_PREFIX + rawWord.toLowerCase();
+      const normalizedInput = rawWord.toLowerCase();
+      const cacheKey = CACHE_PREFIX + normalizedInput;
 
       try {
         const apiBase = ["https://", "lindat.mff.", "cuni.cz", "/services/morphodita/api/"].join("");
-        const normalizedInput = rawWord.toLowerCase();
 
-        // Step 1: Analyze the input word (lowercased to avoid phone auto-caps)
         const analyzeUrl = apiBase + "analyze?data=" + encodeURIComponent(normalizedInput) + "&output=json";
         const analyzeRes = await fetch(analyzeUrl);
         const analyzeData = await analyzeRes.json();
@@ -599,18 +603,15 @@
         const candidates = (analyzeData && analyzeData.result && analyzeData.result[0]) ? analyzeData.result[0] : [];
         let cleanLemma = normalizedInput;
 
-        // Strip MorfFlex sense suffixes (-, _, and backtick `)
         if (candidates.length > 0 && candidates[0].lemma) {
           cleanLemma = candidates[0].lemma.split("-")[0].split("_")[0].split("`")[0];
         }
 
-        // Step 2: Generate all declensions for the clean base lemma
         const genUrl = apiBase + "generate?data=" + encodeURIComponent(cleanLemma) + "&output=json";
         const genRes = await fetch(genUrl);
         const genData = await genRes.json();
         let forms = (genData && genData.result && genData.result[0]) ? genData.result[0] : [];
 
-        // Fallback: if cleanLemma fails, try generating directly from the lowercased input
         if (!forms.length && cleanLemma !== normalizedInput) {
           const fallbackUrl = apiBase + "generate?data=" + encodeURIComponent(normalizedInput) + "&output=json";
           const fallbackRes = await fetch(fallbackUrl);
@@ -623,14 +624,6 @@
           status.textContent = `No declensions found for "${rawWord}".`;
           return;
         }
-
-        const payload = { cleanLemma, forms };
-        localStorage.setItem(cacheKey, JSON.stringify(payload));
-        localStorage.setItem(CACHE_PREFIX + cleanLemma.toLowerCase(), JSON.stringify(payload));
-        saveToHistory(cleanLemma);
-
-        renderResults(rawWord, cleanLemma, forms, false);
-
 
         const payload = { cleanLemma, forms };
         localStorage.setItem(cacheKey, JSON.stringify(payload));
