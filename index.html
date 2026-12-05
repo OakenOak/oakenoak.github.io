@@ -283,7 +283,7 @@
       "7": "s, za, před, pod, nad, mezi"
     };
 
-    const CACHE_PREFIX = "cz_decliner_v3_";
+    const CACHE_PREFIX = "cz_decliner_v4_";
     const HISTORY_KEY = "cz_decliner_history_v1";
     const THEME_KEY = "cz_decliner_theme_v1";
     const MAX_HISTORY = 12;
@@ -580,6 +580,22 @@
       });
     });
 
+    function extractLemmasFromAnalyze(analyzeData, lemmaSet) {
+      const tokens = (analyzeData && analyzeData.result && analyzeData.result[0]) ? analyzeData.result[0] : [];
+      if (!tokens.length) return;
+      const lastToken = tokens[tokens.length - 1];
+      const analyses = Array.isArray(lastToken.analyses) ? lastToken.analyses : (lastToken.lemma ? [lastToken] : []);
+      analyses.forEach(a => {
+        if (a && a.lemma) {
+          const rawCleaned = a.lemma.split("-")[0].split("_")[0].split("`")[0].trim();
+          if (rawCleaned) {
+            lemmaSet.add(rawCleaned);
+            lemmaSet.add(rawCleaned.toLowerCase());
+          }
+        }
+      });
+    }
+
     async function lookupWord(rawWord) {
       const status = document.getElementById("status");
       const resultsDiv = document.getElementById("results");
@@ -590,39 +606,36 @@
       genderBar.style.display = "none";
       status.textContent = "Looking up declensions...";
 
-      // Take the last word if a phrase like "v Praze" or "bez psa" was entered
-      const words = rawWord.trim().split(/\s+/);
+      const trimmed = rawWord.trim();
+      const words = trimmed.split(/\s+/);
       const targetWord = words[words.length - 1];
       const normalizedInput = targetWord.toLowerCase();
       const cacheKey = CACHE_PREFIX + normalizedInput;
 
       try {
         const apiBase = ["https://", "lindat.mff.", "cuni.cz", "/services/morphodita/api/"].join("");
-
-        // Step 1: Analyze with guesser=yes to catch any case, number, or rare word
-        const analyzeUrl = apiBase + "analyze?guesser=yes&data=" + encodeURIComponent(normalizedInput) + "&output=json";
-        const analyzeRes = await fetch(analyzeUrl);
-        const analyzeData = await analyzeRes.json();
-
-        const candidates = (analyzeData && analyzeData.result && analyzeData.result[0]) ? analyzeData.result[0] : [];
-
-        // Collect all unique clean lemmas from every candidate, plus the raw input as fallback
         const lemmaSet = new Set();
-        candidates.forEach(c => {
-          if (c && c.lemma) {
-            const cleaned = c.lemma.split("-")[0].split("_")[0].split("`")[0].toLowerCase();
-            if (cleaned) lemmaSet.add(cleaned);
-          }
-        });
+
+        // Query /analyze with exact input (preserves proper nouns like "Praze")
+        const analyzeRes = await fetch(apiBase + "analyze?guesser=yes&data=" + encodeURIComponent(trimmed) + "&output=json");
+        const analyzeData = await analyzeRes.json();
+        extractLemmasFromAnalyze(analyzeData, lemmaSet);
+
+        // Also query lowercased input in case mobile keyboard auto-capitalized a common word (e.g. "Hradě")
+        if (trimmed !== trimmed.toLowerCase()) {
+          const lowerRes = await fetch(apiBase + "analyze?guesser=yes&data=" + encodeURIComponent(normalizedInput) + "&output=json");
+          const lowerData = await lowerRes.json();
+          extractLemmasFromAnalyze(lowerData, lemmaSet);
+        }
+
+        lemmaSet.add(targetWord);
         lemmaSet.add(normalizedInput);
 
-        // Step 2: Try generating declensions across candidate lemmas until we find the richest table
         let bestLemma = normalizedInput;
         let bestForms = [];
 
         for (const candidateLemma of lemmaSet) {
-          const genUrl = apiBase + "generate?data=" + encodeURIComponent(candidateLemma) + "&output=json";
-          const genRes = await fetch(genUrl);
+          const genRes = await fetch(apiBase + "generate?data=" + encodeURIComponent(candidateLemma) + "&output=json");
           const genData = await genRes.json();
           const forms = (genData && genData.result && genData.result[0]) ? genData.result[0] : [];
 
@@ -630,7 +643,7 @@
             bestForms = forms;
             bestLemma = candidateLemma;
           }
-          if (bestForms.length >= 6) break;
+          if (bestForms.length >= 7) break;
         }
 
         if (!bestForms.length) {
