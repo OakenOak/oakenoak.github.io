@@ -152,7 +152,8 @@
     .word { font-weight: 700; font-size: 1.08rem; color: var(--text); }
     .right-group { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
     .tag { font-size: 0.82rem; color: var(--muted); }
-    .prep-tip { font-size: 0.75rem; color: var(--accent); background: var(--pill-bg); padding: 2px 8px; border-radius: 6px; font-weight: 600; }
+    .case-eng { font-size: 0.8rem; color: var(--text); font-style: italic; opacity: 0.92; }
+    .prep-tip { font-size: 0.74rem; color: var(--accent); background: var(--pill-bg); padding: 2px 8px; border-radius: 6px; font-weight: 600; }
     .copied-badge { color: var(--accent); font-weight: 700; font-size: 0.85rem; }
     .quiz-panel { display: none; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-top: 8px; }
     .quiz-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; font-size: 0.88rem; color: var(--muted); }
@@ -182,7 +183,7 @@
         <button type="button" class="icon-btn" id="themeToggleBtn">☀️ White</button>
       </div>
     </div>
-    <div class="subtitle" id="subtitleText">Type any word in any case • English translation included</div>
+    <div class="subtitle" id="subtitleText">Type any word in any case • Per-case English meanings included</div>
 
     <div id="lookupView">
       <form class="search-box" id="form">
@@ -207,7 +208,7 @@
       <div class="status" id="status"></div>
 
       <div class="translation-card" id="translationCard">
-        <div class="translation-label">English Meaning</div>
+        <div class="translation-label">Base English Meaning</div>
         <div class="translation-text" id="translationText">—</div>
       </div>
 
@@ -312,12 +313,13 @@
       "7": "s, za, před, pod, nad, mezi"
     };
 
-    const CACHE_PREFIX = "cz_decliner_v6_";
+    const CACHE_PREFIX = "cz_decliner_v7_";
     const HISTORY_KEY = "cz_decliner_history_v1";
     const THEME_KEY = "cz_decliner_theme_v1";
     const MAX_HISTORY = 12;
 
     let currentForms = [];
+    let currentTranslation = "";
     let activeNumberFilter = "ALL";
     let activeGenderFilter = "ALL";
     let isQuizMode = false;
@@ -326,6 +328,28 @@
     let quizAnswered = false;
     let scoreCorrect = 0;
     let scoreTotal = 0;
+
+    // Build natural English case meaning locally (0 extra API characters)
+    function formatEnglishCaseMeaning(translation, tag) {
+      if (!translation || !tag || tag.length < 5) return "";
+      const primary = translation.split("•")[0].trim();
+      if (!primary) return "";
+
+      const num = tag[3];
+      const cas = tag[4];
+      const pluralNote = num === "P" ? " (pl.)" : "";
+
+      switch (cas) {
+        case "1": return `"${primary}"${pluralNote} — subject`;
+        case "2": return `"of / from / without ${primary}"${pluralNote}`;
+        case "3": return `"to / for / toward ${primary}"${pluralNote}`;
+        case "4": return `"${primary}"${pluralNote} — direct object`;
+        case "5": return `"O ${primary}! / hey ${primary}!"${pluralNote}`;
+        case "6": return `"about / in / on ${primary}"${pluralNote}`;
+        case "7": return `"with / by means of ${primary}"${pluralNote}`;
+        default: return "";
+      }
+    }
 
     const wordInput = document.getElementById("wordInput");
     const clearInputBtn = document.getElementById("clearInputBtn");
@@ -342,6 +366,7 @@
       wordInput.value = "";
       updateClearButton();
       currentForms = [];
+      currentTranslation = "";
       document.getElementById("results").innerHTML = "";
       document.getElementById("status").textContent = "";
       document.getElementById("translationCard").style.display = "none";
@@ -454,7 +479,7 @@
     document.getElementById("exportCsvBtn").addEventListener("click", () => {
       const history = getHistory();
       if (!history.length) { showToast("No saved words to export"); return; }
-      const rows = [["Base Word (Lemma)", "English Meaning", "Declined Form", "Part of Speech", "Gender", "Number", "Case", "Preposition Tip", "Flashcard Prompt"]];
+      const rows = [["Base Word (Lemma)", "Base English", "Declined Form", "Case English Meaning", "Part of Speech", "Gender", "Number", "Case", "Preposition Tip", "Flashcard Prompt"]];
       history.forEach(lemma => {
         const cachedRaw = localStorage.getItem(CACHE_PREFIX + lemma.toLowerCase());
         if (!cachedRaw) return;
@@ -465,8 +490,9 @@
             const t = item.tag || "";
             const pos = POS[t[0]] || "", gen = GENDER[t[2]] || "", num = NUMBER[t[3]] || "", cas = CASE[t[4]] || "";
             const prep = PREPOSITIONS[t[4]] || "";
+            const caseEng = formatEnglishCaseMeaning(meaning, t);
             const prompt = `${parsed.cleanLemma}${meaning ? ` [${meaning}]` : ""} (${[num, cas, gen].filter(Boolean).join(", ")})`;
-            rows.push([parsed.cleanLemma, meaning, item.form, pos, gen, num, cas, prep, prompt]);
+            rows.push([parsed.cleanLemma, meaning, item.form, caseEng, pos, gen, num, cas, prep, prompt]);
           });
         } catch {}
       });
@@ -525,6 +551,7 @@
         const readableTag = decodeTag(item.tag);
         const caseDigit = item.tag && item.tag[4];
         const prepText = PREPOSITIONS[caseDigit];
+        const caseEngText = formatEnglishCaseMeaning(currentTranslation, item.tag);
 
         const leftGroup = document.createElement("div");
         leftGroup.className = "left-group";
@@ -550,6 +577,13 @@
         tagSpan.textContent = readableTag;
         rightGroup.appendChild(tagSpan);
 
+        if (caseEngText) {
+          const engSpan = document.createElement("span");
+          engSpan.className = "case-eng";
+          engSpan.textContent = caseEngText;
+          rightGroup.appendChild(engSpan);
+        }
+
         if (prepText) {
           const prepSpan = document.createElement("span");
           prepSpan.className = "prep-tip";
@@ -573,6 +607,8 @@
       const translationText = document.getElementById("translationText");
 
       currentForms = forms;
+      currentTranslation = translation || "";
+
       const sourceNote = isOfflineCache ? " (Offline saved copy)" : "";
       status.textContent = cleanLemma.toLowerCase() !== rawWord.toLowerCase()
         ? `Base word: "${cleanLemma}" (from "${rawWord}")${sourceNote}`
@@ -849,7 +885,7 @@
         btn.textContent = "🎯 Quiz";
         lookupView.style.display = "block";
         quizPanel.style.display = "none";
-        subtitle.textContent = "Type any word in any case • English translation included";
+        subtitle.textContent = "Type any word in any case • Per-case English meanings included";
       }
     });
 
