@@ -111,7 +111,29 @@
     .history-bar { display: flex; flex-wrap: wrap; gap: 8px; }
     .chip { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font-size: 0.88rem; cursor: pointer; transition: all 0.15s; }
     .chip:hover { border-color: var(--accent); color: var(--accent); background: var(--hover); }
-    .status { text-align: center; color: var(--muted); margin: 12px 0; font-size: 0.9rem; }
+    .status { text-align: center; color: var(--muted); margin: 12px 0 8px 0; font-size: 0.9rem; }
+    .translation-card {
+      display: none;
+      background: var(--pill-bg);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    .translation-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+    .translation-text {
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: var(--text);
+    }
     .tabs { display: none; gap: 6px; background: var(--card); padding: 5px; border-radius: 12px; margin-bottom: 10px; border: 1px solid var(--border); }
     .tab-btn { flex: 1; padding: 9px 10px; border: none; border-radius: 8px; background: transparent; color: var(--muted); font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: all 0.15s; }
     .tab-btn:hover { color: var(--text); }
@@ -136,7 +158,8 @@
     .quiz-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; font-size: 0.88rem; color: var(--muted); }
     .score-pill { background: var(--pill-bg); color: var(--accent); padding: 4px 12px; border-radius: 999px; font-weight: 700; }
     .quiz-prompt-box { text-align: center; padding: 16px 12px; background: var(--bg); border-radius: 12px; border: 1px solid var(--border); margin-bottom: 14px; }
-    .quiz-lemma { font-size: 1.55rem; font-weight: 800; color: var(--accent); margin-bottom: 6px; }
+    .quiz-lemma { font-size: 1.55rem; font-weight: 800; color: var(--accent); margin-bottom: 4px; }
+    .quiz-meaning { font-size: 0.9rem; color: var(--muted); font-style: italic; margin-bottom: 8px; }
     .quiz-target { font-size: 0.95rem; font-weight: 600; color: var(--text); margin-bottom: 6px; }
     .quiz-hint { font-size: 0.82rem; color: var(--muted); }
     .quiz-form { display: flex; gap: 8px; margin-bottom: 12px; width: 100%; }
@@ -159,7 +182,7 @@
         <button type="button" class="icon-btn" id="themeToggleBtn">☀️ White</button>
       </div>
     </div>
-    <div class="subtitle" id="subtitleText">Type any word in any case • Tap speaker to listen</div>
+    <div class="subtitle" id="subtitleText">Type any word in any case • English translation included</div>
 
     <div id="lookupView">
       <form class="search-box" id="form">
@@ -182,6 +205,11 @@
       </div>
 
       <div class="status" id="status"></div>
+
+      <div class="translation-card" id="translationCard">
+        <div class="translation-label">English Meaning</div>
+        <div class="translation-text" id="translationText">—</div>
+      </div>
 
       <div class="tabs" id="filterTabs">
         <button type="button" class="tab-btn active" data-filter="ALL">All Numbers</button>
@@ -208,6 +236,7 @@
       <div id="quizBody">
         <div class="quiz-prompt-box">
           <div class="quiz-lemma" id="quizLemma">—</div>
+          <div class="quiz-meaning" id="quizMeaning"></div>
           <div class="quiz-target" id="quizTarget">—</div>
           <div class="quiz-hint" id="quizHint">—</div>
         </div>
@@ -283,7 +312,7 @@
       "7": "s, za, před, pod, nad, mezi"
     };
 
-    const CACHE_PREFIX = "cz_decliner_v4_";
+    const CACHE_PREFIX = "cz_decliner_v5_";
     const HISTORY_KEY = "cz_decliner_history_v1";
     const THEME_KEY = "cz_decliner_theme_v1";
     const MAX_HISTORY = 12;
@@ -315,6 +344,7 @@
       currentForms = [];
       document.getElementById("results").innerHTML = "";
       document.getElementById("status").textContent = "";
+      document.getElementById("translationCard").style.display = "none";
       document.getElementById("filterTabs").style.display = "none";
       document.getElementById("genderBar").style.display = "none";
       wordInput.focus();
@@ -424,18 +454,19 @@
     document.getElementById("exportCsvBtn").addEventListener("click", () => {
       const history = getHistory();
       if (!history.length) { showToast("No saved words to export"); return; }
-      const rows = [["Base Word (Lemma)", "Declined Form", "Part of Speech", "Gender", "Number", "Case", "Preposition Tip", "Flashcard Prompt"]];
+      const rows = [["Base Word (Lemma)", "English Meaning", "Declined Form", "Part of Speech", "Gender", "Number", "Case", "Preposition Tip", "Flashcard Prompt"]];
       history.forEach(lemma => {
         const cachedRaw = localStorage.getItem(CACHE_PREFIX + lemma.toLowerCase());
         if (!cachedRaw) return;
         try {
           const parsed = JSON.parse(cachedRaw);
+          const meaning = parsed.translation || "";
           (parsed.forms || []).forEach(item => {
             const t = item.tag || "";
             const pos = POS[t[0]] || "", gen = GENDER[t[2]] || "", num = NUMBER[t[3]] || "", cas = CASE[t[4]] || "";
             const prep = PREPOSITIONS[t[4]] || "";
-            const prompt = `${parsed.cleanLemma} (${[num, cas, gen].filter(Boolean).join(", ")})`;
-            rows.push([parsed.cleanLemma, item.form, pos, gen, num, cas, prep, prompt]);
+            const prompt = `${parsed.cleanLemma}${meaning ? ` [${meaning}]` : ""} (${[num, cas, gen].filter(Boolean).join(", ")})`;
+            rows.push([parsed.cleanLemma, meaning, item.form, pos, gen, num, cas, prep, prompt]);
           });
         } catch {}
       });
@@ -534,15 +565,25 @@
       resultsDiv.appendChild(card);
     }
 
-    function renderResults(rawWord, cleanLemma, forms, isOfflineCache) {
+    function renderResults(rawWord, cleanLemma, forms, translation, isOfflineCache) {
       const status = document.getElementById("status");
       const filterTabs = document.getElementById("filterTabs");
       const genderBar = document.getElementById("genderBar");
+      const translationCard = document.getElementById("translationCard");
+      const translationText = document.getElementById("translationText");
+
       currentForms = forms;
       const sourceNote = isOfflineCache ? " (Offline saved copy)" : "";
       status.textContent = cleanLemma.toLowerCase() !== rawWord.toLowerCase()
         ? `Base word: "${cleanLemma}" (from "${rawWord}")${sourceNote}`
         : `Showing forms for "${cleanLemma}"${sourceNote}`;
+
+      if (translation) {
+        translationText.textContent = translation;
+        translationCard.style.display = "block";
+      } else {
+        translationCard.style.display = "none";
+      }
 
       const hasNumberForms = forms.some(f => f.tag && (f.tag[3] === "S" || f.tag[3] === "P"));
       filterTabs.style.display = hasNumberForms ? "flex" : "none";
@@ -596,15 +637,48 @@
       });
     }
 
+    async function fetchEnglishTranslation(czechLemma) {
+      try {
+        const transUrl = "https://translated.net" + encodeURIComponent(czechLemma) + "&langpair=cs|en";
+        const res = await fetch(transUrl);
+        const data = await res.json();
+        const primary = data && data.responseData && data.responseData.translatedText ? data.responseData.translatedText.trim() : "";
+
+        // Collect top distinct alternative meanings from matches if available
+        const meanings = new Set();
+        if (primary && primary.toLowerCase() !== czechLemma.toLowerCase()) {
+          meanings.add(primary.toLowerCase());
+        }
+        if (Array.isArray(data.matches)) {
+          data.matches.forEach(m => {
+            if (m && m.translation && m.quality >= 70) {
+              const cleaned = m.translation.trim().toLowerCase();
+              if (cleaned && cleaned !== czechLemma.toLowerCase() && meanings.size < 3) {
+                meanings.add(cleaned);
+              }
+            }
+          });
+        }
+
+        if (!meanings.size) return primary || "";
+        return Array.from(meanings).join(" • ");
+      } catch {
+        return "";
+      }
+    }
+
     async function lookupWord(rawWord) {
       const status = document.getElementById("status");
       const resultsDiv = document.getElementById("results");
       const filterTabs = document.getElementById("filterTabs");
       const genderBar = document.getElementById("genderBar");
+      const translationCard = document.getElementById("translationCard");
+
       resultsDiv.innerHTML = "";
       filterTabs.style.display = "none";
       genderBar.style.display = "none";
-      status.textContent = "Looking up declensions...";
+      translationCard.style.display = "none";
+      status.textContent = "Looking up declensions & translation...";
 
       const trimmed = rawWord.trim();
       const words = trimmed.split(/\s+/);
@@ -616,12 +690,10 @@
         const apiBase = ["https://", "lindat.mff.", "cuni.cz", "/services/morphodita/api/"].join("");
         const lemmaSet = new Set();
 
-        // Query /analyze with exact input (preserves proper nouns like "Praze")
         const analyzeRes = await fetch(apiBase + "analyze?guesser=yes&data=" + encodeURIComponent(trimmed) + "&output=json");
         const analyzeData = await analyzeRes.json();
         extractLemmasFromAnalyze(analyzeData, lemmaSet);
 
-        // Also query lowercased input in case mobile keyboard auto-capitalized a common word (e.g. "Hradě")
         if (trimmed !== trimmed.toLowerCase()) {
           const lowerRes = await fetch(apiBase + "analyze?guesser=yes&data=" + encodeURIComponent(normalizedInput) + "&output=json");
           const lowerData = await lowerRes.json();
@@ -651,17 +723,19 @@
           return;
         }
 
-        const payload = { cleanLemma: bestLemma, forms: bestForms };
+        const translation = await fetchEnglishTranslation(bestLemma);
+
+        const payload = { cleanLemma: bestLemma, forms: bestForms, translation };
         localStorage.setItem(cacheKey, JSON.stringify(payload));
         localStorage.setItem(CACHE_PREFIX + bestLemma.toLowerCase(), JSON.stringify(payload));
         saveToHistory(bestLemma);
 
-        renderResults(targetWord, bestLemma, bestForms, false);
+        renderResults(targetWord, bestLemma, bestForms, translation, false);
       } catch (err) {
         const cached = localStorage.getItem(cacheKey);
         if (cached) {
           const parsed = JSON.parse(cached);
-          renderResults(targetWord, parsed.cleanLemma, parsed.forms, true);
+          renderResults(targetWord, parsed.cleanLemma, parsed.forms, parsed.translation || "", true);
         } else {
           status.textContent = "Could not connect to the Czech dictionary service. Check your internet connection.";
         }
@@ -684,7 +758,12 @@
           const parsed = JSON.parse(raw);
           (parsed.forms || []).forEach(item => {
             if (item.tag && item.tag.length >= 5 && CASE[item.tag[4]]) {
-              pool.push({ lemma: parsed.cleanLemma, form: item.form, tag: item.tag });
+              pool.push({
+                lemma: parsed.cleanLemma,
+                translation: parsed.translation || "",
+                form: item.form,
+                tag: item.tag
+              });
             }
           });
         } catch {}
@@ -695,6 +774,7 @@
     function loadNextQuizQuestion() {
       quizPool = buildQuizPool();
       const lemmaEl = document.getElementById("quizLemma");
+      const meaningEl = document.getElementById("quizMeaning");
       const targetEl = document.getElementById("quizTarget");
       const hintEl = document.getElementById("quizHint");
       const feedbackEl = document.getElementById("quizFeedback");
@@ -707,6 +787,7 @@
 
       if (!quizPool.length) {
         lemmaEl.textContent = "No saved words yet";
+        meaningEl.textContent = "";
         targetEl.textContent = "Look up 1 or 2 Czech words first to unlock Practice Quiz Mode.";
         hintEl.textContent = "";
         quizAnswerInput.disabled = true;
@@ -718,6 +799,7 @@
       currentQuestion = quizPool[Math.floor(Math.random() * quizPool.length)];
       const t = currentQuestion.tag;
       lemmaEl.textContent = currentQuestion.lemma;
+      meaningEl.textContent = currentQuestion.translation ? `(${currentQuestion.translation})` : "";
       targetEl.textContent = [NUMBER[t[3]], CASE[t[4]], GENDER[t[2]]].filter(Boolean).join(" • ");
       hintEl.textContent = PREPOSITIONS[t[4]] ? `Context tip: ${PREPOSITIONS[t[4]]}` : "";
       quizAnswerInput.focus();
@@ -767,7 +849,7 @@
         btn.textContent = "🎯 Quiz";
         lookupView.style.display = "block";
         quizPanel.style.display = "none";
-        subtitle.textContent = "Type any word in any case • Tap speaker to listen";
+        subtitle.textContent = "Type any word in any case • English translation included";
       }
     });
 
