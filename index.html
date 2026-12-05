@@ -159,12 +159,12 @@
         <button type="button" class="icon-btn" id="themeToggleBtn">☀️ White</button>
       </div>
     </div>
-    <div class="subtitle" id="subtitleText">Tap speaker to listen • Tap row to copy</div>
+    <div class="subtitle" id="subtitleText">Type any word in any case • Tap speaker to listen</div>
 
     <div id="lookupView">
       <form class="search-box" id="form">
         <div class="input-wrapper">
-          <input type="text" id="wordInput" placeholder="Enter Czech word (e.g., hrad, město, psa)..." required autocomplete="off" />
+          <input type="text" id="wordInput" placeholder="Any word or case (e.g., hrad, psovi, v Praze)..." required autocomplete="off" />
           <button type="button" class="clear-input-btn" id="clearInputBtn" aria-label="Clear word">✕</button>
         </div>
         <button type="submit" class="primary">Decline</button>
@@ -283,7 +283,7 @@
       "7": "s, za, před, pod, nad, mezi"
     };
 
-    const CACHE_PREFIX = "cz_decliner_v2_";
+    const CACHE_PREFIX = "cz_decliner_v3_";
     const HISTORY_KEY = "cz_decliner_history_v1";
     const THEME_KEY = "cz_decliner_theme_v1";
     const MAX_HISTORY = 12;
@@ -590,52 +590,65 @@
       genderBar.style.display = "none";
       status.textContent = "Looking up declensions...";
 
-      const normalizedInput = rawWord.toLowerCase();
+      // Take the last word if a phrase like "v Praze" or "bez psa" was entered
+      const words = rawWord.trim().split(/\s+/);
+      const targetWord = words[words.length - 1];
+      const normalizedInput = targetWord.toLowerCase();
       const cacheKey = CACHE_PREFIX + normalizedInput;
 
       try {
         const apiBase = ["https://", "lindat.mff.", "cuni.cz", "/services/morphodita/api/"].join("");
 
-        const analyzeUrl = apiBase + "analyze?data=" + encodeURIComponent(normalizedInput) + "&output=json";
+        // Step 1: Analyze with guesser=yes to catch any case, number, or rare word
+        const analyzeUrl = apiBase + "analyze?guesser=yes&data=" + encodeURIComponent(normalizedInput) + "&output=json";
         const analyzeRes = await fetch(analyzeUrl);
         const analyzeData = await analyzeRes.json();
 
         const candidates = (analyzeData && analyzeData.result && analyzeData.result[0]) ? analyzeData.result[0] : [];
-        let cleanLemma = normalizedInput;
 
-        if (candidates.length > 0 && candidates[0].lemma) {
-          cleanLemma = candidates[0].lemma.split("-")[0].split("_")[0].split("`")[0];
+        // Collect all unique clean lemmas from every candidate, plus the raw input as fallback
+        const lemmaSet = new Set();
+        candidates.forEach(c => {
+          if (c && c.lemma) {
+            const cleaned = c.lemma.split("-")[0].split("_")[0].split("`")[0].toLowerCase();
+            if (cleaned) lemmaSet.add(cleaned);
+          }
+        });
+        lemmaSet.add(normalizedInput);
+
+        // Step 2: Try generating declensions across candidate lemmas until we find the richest table
+        let bestLemma = normalizedInput;
+        let bestForms = [];
+
+        for (const candidateLemma of lemmaSet) {
+          const genUrl = apiBase + "generate?data=" + encodeURIComponent(candidateLemma) + "&output=json";
+          const genRes = await fetch(genUrl);
+          const genData = await genRes.json();
+          const forms = (genData && genData.result && genData.result[0]) ? genData.result[0] : [];
+
+          if (forms.length > bestForms.length) {
+            bestForms = forms;
+            bestLemma = candidateLemma;
+          }
+          if (bestForms.length >= 6) break;
         }
 
-        const genUrl = apiBase + "generate?data=" + encodeURIComponent(cleanLemma) + "&output=json";
-        const genRes = await fetch(genUrl);
-        const genData = await genRes.json();
-        let forms = (genData && genData.result && genData.result[0]) ? genData.result[0] : [];
-
-        if (!forms.length && cleanLemma !== normalizedInput) {
-          const fallbackUrl = apiBase + "generate?data=" + encodeURIComponent(normalizedInput) + "&output=json";
-          const fallbackRes = await fetch(fallbackUrl);
-          const fallbackData = await fallbackRes.json();
-          forms = (fallbackData && fallbackData.result && fallbackData.result[0]) ? fallbackData.result[0] : [];
-          if (forms.length) cleanLemma = normalizedInput;
-        }
-
-        if (!forms.length) {
-          status.textContent = `No declensions found for "${rawWord}".`;
+        if (!bestForms.length) {
+          status.textContent = `No declensions found for "${targetWord}". Try adding Czech accents (háčky/čárky).`;
           return;
         }
 
-        const payload = { cleanLemma, forms };
+        const payload = { cleanLemma: bestLemma, forms: bestForms };
         localStorage.setItem(cacheKey, JSON.stringify(payload));
-        localStorage.setItem(CACHE_PREFIX + cleanLemma.toLowerCase(), JSON.stringify(payload));
-        saveToHistory(cleanLemma);
+        localStorage.setItem(CACHE_PREFIX + bestLemma.toLowerCase(), JSON.stringify(payload));
+        saveToHistory(bestLemma);
 
-        renderResults(rawWord, cleanLemma, forms, false);
+        renderResults(targetWord, bestLemma, bestForms, false);
       } catch (err) {
         const cached = localStorage.getItem(cacheKey);
         if (cached) {
           const parsed = JSON.parse(cached);
-          renderResults(rawWord, parsed.cleanLemma, parsed.forms, true);
+          renderResults(targetWord, parsed.cleanLemma, parsed.forms, true);
         } else {
           status.textContent = "Could not connect to the Czech dictionary service. Check your internet connection.";
         }
@@ -741,7 +754,7 @@
         btn.textContent = "🎯 Quiz";
         lookupView.style.display = "block";
         quizPanel.style.display = "none";
-        subtitle.textContent = "Tap speaker to listen • Tap row to copy";
+        subtitle.textContent = "Type any word in any case • Tap speaker to listen";
       }
     });
 
