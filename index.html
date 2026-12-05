@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#000000" id="themeColorMeta" />
   <link rel="apple-touch-icon" id="appleTouchIcon" />
   <link rel="icon" type="image/png" id="faviconIcon" />
-  <title>Czech Decliner & Conjugator</title>
+  <title>Czech Decliner</title>
   <style>
     :root {
       --bg: #000000;
@@ -134,6 +134,60 @@
       font-weight: 700;
       color: var(--text);
     }
+    .prep-guide-card {
+      display: none;
+      background: var(--card);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+    }
+    .prep-guide-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .prep-guide-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .prep-guide-badge {
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: var(--pill-bg);
+      color: var(--accent);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .prep-usage-item {
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .prep-usage-item:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+    .prep-case-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 2px;
+    }
+    .prep-meaning-line {
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 3px;
+    }
+    .prep-example-line {
+      font-size: 0.84rem;
+      color: var(--muted);
+      font-style: italic;
+    }
     .tabs { display: none; gap: 6px; background: var(--card); padding: 5px; border-radius: 12px; margin-bottom: 10px; border: 1px solid var(--border); }
     .tab-btn { flex: 1; padding: 9px 10px; border: none; border-radius: 8px; background: transparent; color: var(--muted); font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: all 0.15s; }
     .tab-btn:hover { color: var(--text); }
@@ -152,7 +206,7 @@
     .word { font-weight: 700; font-size: 1.08rem; color: var(--text); }
     .right-group { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
     .tag { font-size: 0.82rem; color: var(--muted); }
-    .case-eng { font-size: 0.8rem; color: var(--text); font-style: italic; opacity: 0.92; }
+    .case-eng { font-size: 0.82rem; color: var(--text); font-style: italic; opacity: 0.94; }
     .prep-tip { font-size: 0.74rem; color: var(--accent); background: var(--pill-bg); padding: 2px 8px; border-radius: 6px; font-weight: 600; }
     .copied-badge { color: var(--accent); font-weight: 700; font-size: 0.85rem; }
     .quiz-panel { display: none; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-top: 8px; }
@@ -177,21 +231,21 @@
 <body>
   <div class="container">
     <div class="header-bar">
-      <h1>🇨🇿 Czech Decliner & Conjugator</h1>
+      <h1>🇨🇿 Czech Declension Tool</h1>
       <div class="header-controls">
         <button type="button" class="icon-btn" id="quizToggleBtn">🎯 Quiz</button>
         <button type="button" class="icon-btn" id="themeToggleBtn">☀️ White</button>
       </div>
     </div>
-    <div class="subtitle" id="subtitleText">Nouns, adjectives & verbs • Cases, persons & English meanings</div>
+    <div class="subtitle" id="subtitleText">Nouns, adjectives, verbs & prepositions • English meanings included</div>
 
     <div id="lookupView">
       <form class="search-box" id="form">
         <div class="input-wrapper">
-          <input type="text" id="wordInput" placeholder="Any word, case, or verb (e.g., hrad, dělat, jdu)..." required autocomplete="off" />
+          <input type="text" id="wordInput" placeholder="Any noun, verb, or preposition (e.g., hrad, muset, bez)..." required autocomplete="off" />
           <button type="button" class="clear-input-btn" id="clearInputBtn" aria-label="Clear word">✕</button>
         </div>
-        <button type="submit" class="primary">Lookup</button>
+        <button type="submit" class="primary">Decline</button>
       </form>
 
       <div class="history-section" id="historySection">
@@ -206,6 +260,17 @@
       </div>
 
       <div class="status" id="status"></div>
+
+      <div class="prep-guide-card" id="prepGuideCard">
+        <div class="prep-guide-header">
+          <span class="prep-guide-title" id="prepGuideTitle">bez</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" class="audio-btn" id="prepAudioBtn" title="Listen">🔊</button>
+            <span class="prep-guide-badge">Czech Preposition</span>
+          </div>
+        </div>
+        <div id="prepGuideBody"></div>
+      </div>
 
       <div class="translation-card" id="translationCard">
         <div class="translation-label">Base English Meaning</div>
@@ -294,32 +359,24 @@
       } catch (e) {}
     })();
 
-    const POS = { N: "Noun", A: "Adjective", P: "Pronoun", C: "Numeral", V: "Verb", D: "Adverb" };
-    const SUBPOS_VERB = {
-      f: "Infinitive",
-      B: "Present / Future",
-      p: "Past Participle",
-      i: "Imperative (Command)",
-      c: "Conditional",
-      s: "Passive Participle",
-      e: "Present Transgressive",
-      m: "Past Transgressive"
-    };
-    const GENDER = { M: "Masc. Anim.", I: "Masc. Inanim.", F: "Feminine", N: "Neuter" };
-    const NUMBER = { S: "Singular", P: "Plural", D: "Dual" };
+    const POS = { N: "Noun", A: "Adjective", P: "Pronoun", C: "Numeral", V: "Verb", D: "Adverb", R: "Preposition", J: "Conjunction", T: "Particle", I: "Interjection" };
+    const GENDER = { M: "Masc. Anim.", I: "Masc. Inanim.", F: "Feminine", N: "Neuter", Y: "Masc.", Q: "Fem./Neut.", T: "Inanim./Fem." };
+    const NUMBER = { S: "Singular", P: "Plural", D: "Dual", W: "Sg./Pl." };
     const CASE = {
       "1": "1. Nominative (kdo/co)", "2": "2. Genitive (koho/čeho)",
       "3": "3. Dative (komu/čemu)", "4": "4. Accusative (koho/co)",
       "5": "5. Vocative (oslovení)", "6": "6. Locative (o kom/čem)",
       "7": "7. Instrumental (kým/čím)"
     };
-    const PERSON_LABELS = {
-      "S1": "1st Person Sg. (já)",
-      "S2": "2nd Person Sg. (ty)",
-      "S3": "3rd Person Sg. (on / ona / ono)",
-      "P1": "1st Person Pl. (my)",
-      "P2": "2nd Person Pl. (vy)",
-      "P3": "3rd Person Pl. (oni / ony / ona)"
+    const VERB_SUBPOS = {
+      "B": "Present / Future",
+      "f": "Infinitive",
+      "i": "Imperative (Command)",
+      "p": "Past Participle",
+      "s": "Passive Participle",
+      "e": "Present Transgressive",
+      "m": "Past Transgressive",
+      "c": "Conditional"
     };
     const PREPOSITIONS = {
       "1": "Subject form (no preposition)",
@@ -331,7 +388,163 @@
       "7": "s, za, před, pod, nad, mezi"
     };
 
-    const CACHE_PREFIX = "cz_decliner_v8_";
+    // Comprehensive Czech Preposition Dictionary (definitions, required cases & examples)
+    const PREPOSITION_DICT = {
+      "bez": { title: "bez (beze)", uses: [{ case: "2. Genitive", meaning: "without", example: "káva bez cukru (coffee without sugar)" }] },
+      "beze": { alias: "bez" },
+      "během": { title: "během", uses: [{ case: "2. Genitive", meaning: "during, in the course of", example: "během dne (during the day)" }] },
+      "blízko": { title: "blízko", uses: [{ case: "2. Genitive", meaning: "near, close to", example: "blízko nádraží (near the train station)" }] },
+      "díky": { title: "díky", uses: [{ case: "3. Dative", meaning: "thanks to, owing to", example: "díky tobě (thanks to you)" }] },
+      "dle": { title: "dle", uses: [{ case: "2. Genitive", meaning: "according to (formal)", example: "dle zákona (according to the law)" }] },
+      "do": { title: "do", uses: [{ case: "2. Genitive", meaning: "into, to (direction/destination), until", example: "jdu do školy (I'm going to school) • do pátku (until Friday)" }] },
+      "k": { title: "k (ke, ku)", uses: [{ case: "3. Dative", meaning: "to, toward (a person or place), by", example: "jdu k lékaři (I'm going to the doctor)" }] },
+      "ke": { alias: "k" },
+      "ku": { alias: "k" },
+      "kolem": { title: "kolem", uses: [{ case: "2. Genitive", meaning: "around, past, approximately", example: "kolem stolu (around the table)" }] },
+      "kromě": { title: "kromě", uses: [{ case: "2. Genitive", meaning: "except for, besides, apart from", example: "kromě pondělí (except Monday)" }] },
+      "kvůli": { title: "kvůli", uses: [{ case: "3. Dative", meaning: "because of, on account of, for the sake of", example: "kvůli dešti (because of the rain)" }] },
+      "mezi": {
+        title: "mezi",
+        uses: [
+          { case: "4. Accusative (Motion)", meaning: "between, among (movement into)", example: "šel mezi lidi (he went among the people)" },
+          { case: "7. Instrumental (Location)", meaning: "between, among (static position)", example: "mezi Prahou a Brnem (between Prague and Brno)" }
+        ]
+      },
+      "mimo": { title: "mimo", uses: [{ case: "4. Accusative", meaning: "outside of, apart from, besides", example: "mimo město (outside the city)" }] },
+      "místo": { title: "místo", uses: [{ case: "2. Genitive", meaning: "instead of, in place of", example: "místo kávy (instead of coffee)" }] },
+      "na": {
+        title: "na",
+        uses: [
+          { case: "4. Accusative (Motion / Purpose)", meaning: "onto, to (direction/event), for (time/purpose)", example: "jdu na poštu (going to the post office) • na týden (for a week)" },
+          { case: "6. Locative (Location)", meaning: "on, at, in (static location)", example: "kniha je na stole (the book is on the table)" }
+        ]
+      },
+      "nad": {
+        title: "nad (nade)",
+        uses: [
+          { case: "4. Accusative (Motion)", meaning: "above, over (movement upward)", example: "vyletěl nad mraky (flew above the clouds)" },
+          { case: "7. Instrumental (Location)", meaning: "above, over (static position)", example: "lampa nad stolem (lamp above the table)" }
+        ]
+      },
+      "nade": { alias: "nad" },
+      "naproti": { title: "naproti", uses: [{ case: "3. Dative", meaning: "opposite, across from", example: "naproti hotelu (across from the hotel)" }] },
+      "o": {
+        title: "o",
+        uses: [
+          { case: "4. Accusative", meaning: "by (difference), against, for", example: "o dva roky starší (older by two years)" },
+          { case: "6. Locative", meaning: "about (topic), at (time/holiday)", example: "mluvíme o Praze (we are talking about Prague)" }
+        ]
+      },
+      "od": { title: "od (ode)", uses: [{ case: "2. Genitive", meaning: "from (a person/source), since", example: "dárek od kamaráda (a gift from a friend)" }] },
+      "ode": { alias: "od" },
+      "okolo": { title: "okolo", uses: [{ case: "2. Genitive", meaning: "around, about", example: "okolo domu (around the house)" }] },
+      "po": {
+        title: "po",
+        uses: [
+          { case: "4. Accusative", meaning: "up to, as far as, throughout", example: "po celý den (throughout the whole day)" },
+          { case: "6. Locative", meaning: "after (time), around / along (surface)", example: "po práci (after work) • procházka po městě (walk around town)" }
+        ]
+      },
+      "pod": {
+        title: "pod (pode)",
+        uses: [
+          { case: "4. Accusative (Motion)", meaning: "under, beneath (movement underneath)", example: "spadl pod stůl (fell under the table)" },
+          { case: "7. Instrumental (Location)", meaning: "under, beneath (static position)", example: "pes je pod stolem (the dog is under the table)" }
+        ]
+      },
+      "pode": { alias: "pod" },
+      "podle": { title: "podle", uses: [{ case: "2. Genitive", meaning: "according to, along", example: "podle mě (according to me / in my opinion)" }] },
+      "pro": { title: "pro", uses: [{ case: "4. Accusative", meaning: "for (recipient/benefit), because of", example: "to je pro tebe (that is for you)" }] },
+      "proti": { title: "proti", uses: [{ case: "3. Dative", meaning: "against, opposed to, opposite", example: "jsem proti tomu (I am against it)" }] },
+      "před": {
+        title: "před (přede)",
+        uses: [
+          { case: "4. Accusative (Motion)", meaning: "in front of (movement to the front)", example: "vyšel před dům (stepped out in front of the house)" },
+          { case: "7. Instrumental (Location / Time)", meaning: "in front of, before, ago", example: "před domem (in front of the house) • před hodinou (an hour ago)" }
+        ]
+      },
+      "přede": { alias: "před" },
+      "přes": { title: "přes", uses: [{ case: "4. Accusative", meaning: "across, over, through, via, despite", example: "most přes řeku (bridge across the river)" }] },
+      "při": { title: "při", uses: [{ case: "6. Locative", meaning: "during, at, by, while", example: "při obědě (during lunch)" }] },
+      "s": {
+        title: "s (se)",
+        uses: [
+          { case: "7. Instrumental", meaning: "with (accompaniment/together)", example: "káva s mlékem (coffee with milk)" },
+          { case: "2. Genitive (Archaic/Formal)", meaning: "down from, off", example: "s hory dolů (down from the mountain)" }
+        ]
+      },
+      "se": { alias: "s" },
+      "skrz": { title: "skrz (skrze)", uses: [{ case: "4. Accusative", meaning: "through", example: "skrz okno (through the window)" }] },
+      "skrze": { alias: "skrz" },
+      "u": { title: "u", uses: [{ case: "2. Genitive", meaning: "at, by, near, at someone's place", example: "jsem u kamaráda (I'm at a friend's place)" }] },
+      "uprostřed": { title: "uprostřed", uses: [{ case: "2. Genitive", meaning: "in the middle of", example: "uprostřed města (in the middle of the city)" }] },
+      "v": {
+        title: "v (ve)",
+        uses: [
+          { case: "6. Locative (Location)", meaning: "in, inside (static location)", example: "bydlím v Praze (I live in Prague)" },
+          { case: "4. Accusative (Time / Motion)", meaning: "on (days of the week), into", example: "v pondělí (on Monday)" }
+        ]
+      },
+      "ve": { alias: "v" },
+      "vedle": { title: "vedle", uses: [{ case: "2. Genitive", meaning: "next to, beside", example: "sedí vedle mě (sitting next to me)" }] },
+      "včetně": { title: "včetně", uses: [{ case: "2. Genitive", meaning: "including", example: "včetně dopravy (including shipping)" }] },
+      "vůči": { title: "vůči", uses: [{ case: "3. Dative", meaning: "toward, with respect to", example: "chování vůči dětem (behavior toward children)" }] },
+      "z": { title: "z (ze)", uses: [{ case: "2. Genitive", meaning: "out of, from (inside a place), made of", example: "jsem z Česka (I am from Czechia)" }] },
+      "ze": { alias: "z" },
+      "za": {
+        title: "za",
+        uses: [
+          { case: "4. Accusative (Motion / Time / Price)", meaning: "behind (motion), in (future time), for (price)", example: "za hodinu (in an hour) • za sto korun (for 100 crowns)" },
+          { case: "7. Instrumental (Location)", meaning: "behind, beyond (static position)", example: "zahrada za domem (garden behind the house)" }
+        ]
+      }
+    };
+
+    const IRREGULAR_VERBS = {
+      "be": { pastSg: "was", pastPl: "were", pp: "been", pres3: "is" },
+      "have": { pastSg: "had", pastPl: "had", pp: "had", pres3: "has" },
+      "do": { pastSg: "did", pastPl: "did", pp: "done", pres3: "does" },
+      "go": { pastSg: "went", pastPl: "went", pp: "gone", pres3: "goes" },
+      "see": { pastSg: "saw", pastPl: "saw", pp: "seen", pres3: "sees" },
+      "come": { pastSg: "came", pastPl: "came", pp: "come", pres3: "comes" },
+      "take": { pastSg: "took", pastPl: "took", pp: "taken", pres3: "takes" },
+      "get": { pastSg: "got", pastPl: "got", pp: "gotten", pres3: "gets" },
+      "make": { pastSg: "made", pastPl: "made", pp: "made", pres3: "makes" },
+      "know": { pastSg: "knew", pastPl: "knew", pp: "known", pres3: "knows" },
+      "think": { pastSg: "thought", pastPl: "thought", pp: "thought", pres3: "thinks" },
+      "say": { pastSg: "said", pastPl: "said", pp: "said", pres3: "says" },
+      "tell": { pastSg: "told", pastPl: "told", pp: "told", pres3: "tells" },
+      "give": { pastSg: "gave", pastPl: "gave", pp: "given", pres3: "gives" },
+      "find": { pastSg: "found", pastPl: "found", pp: "found", pres3: "finds" },
+      "write": { pastSg: "wrote", pastPl: "wrote", pp: "written", pres3: "writes" },
+      "read": { pastSg: "read", pastPl: "read", pp: "read", pres3: "reads" },
+      "speak": { pastSg: "spoke", pastPl: "spoke", pp: "spoken", pres3: "speaks" },
+      "eat": { pastSg: "ate", pastPl: "ate", pp: "eaten", pres3: "eats" },
+      "drink": { pastSg: "drank", pastPl: "drank", pp: "drunk", pres3: "drinks" },
+      "sleep": { pastSg: "slept", pastPl: "slept", pp: "slept", pres3: "sleeps" },
+      "buy": { pastSg: "bought", pastPl: "bought", pp: "bought", pres3: "buys" },
+      "pay": { pastSg: "paid", pastPl: "paid", pp: "paid", pres3: "pays" },
+      "meet": { pastSg: "met", pastPl: "met", pp: "met", pres3: "meets" },
+      "leave": { pastSg: "left", pastPl: "left", pp: "left", pres3: "leaves" },
+      "feel": { pastSg: "felt", pastPl: "felt", pp: "felt", pres3: "feels" },
+      "keep": { pastSg: "kept", pastPl: "kept", pp: "kept", pres3: "keeps" },
+      "begin": { pastSg: "began", pastPl: "began", pp: "begun", pres3: "begins" },
+      "run": { pastSg: "ran", pastPl: "ran", pp: "run", pres3: "runs" },
+      "sit": { pastSg: "sat", pastPl: "sat", pp: "sat", pres3: "sits" },
+      "stand": { pastSg: "stood", pastPl: "stood", pp: "stood", pres3: "stands" },
+      "understand": { pastSg: "understood", pastPl: "understood", pp: "understood", pres3: "understands" },
+      "lose": { pastSg: "lost", pastPl: "lost", pp: "lost", pres3: "loses" },
+      "send": { pastSg: "sent", pastPl: "sent", pp: "sent", pres3: "sends" },
+      "build": { pastSg: "built", pastPl: "built", pp: "built", pres3: "builds" },
+      "fall": { pastSg: "fell", pastPl: "fell", pp: "fallen", pres3: "falls" },
+      "cut": { pastSg: "cut", pastPl: "cut", pp: "cut", pres3: "cuts" },
+      "put": { pastSg: "put", pastPl: "put", pp: "put", pres3: "puts" },
+      "let": { pastSg: "let", pastPl: "let", pp: "let", pres3: "lets" },
+      "can": { pastSg: "could", pastPl: "could", pp: "been able to", pres3: "can" },
+      "must": { pastSg: "had to", pastPl: "had to", pp: "had to", pres3: "must" }
+    };
+
+    const CACHE_PREFIX = "cz_decliner_v9_";
     const HISTORY_KEY = "cz_decliner_history_v1";
     const THEME_KEY = "cz_decliner_theme_v1";
     const MAX_HISTORY = 12;
@@ -346,84 +559,208 @@
     let quizAnswered = false;
     let scoreCorrect = 0;
     let scoreTotal = 0;
+    let currentPrepWord = "";
 
-    // Strip leading "to " from English verb translation for clean person phrases
-    function cleanVerbBase(english) {
-      return english.replace(/^to\s+/i, "").trim();
+    function getPrepositionEntry(word) {
+      const key = word.toLowerCase().trim();
+      let entry = PREPOSITION_DICT[key];
+      if (entry && entry.alias) {
+        entry = PREPOSITION_DICT[entry.alias];
+      }
+      return entry || null;
     }
 
-    // Generate natural English explanation for both Nouns/Adjectives (cases) and Verbs (persons/moods)
-    function formatEnglishMeaning(translation, tag) {
-      if (!tag || tag.length < 5) return "";
-      const primary = translation ? translation.split("•")[0].trim() : "";
-      const pos = tag[0];
+    function renderPrepositionCard(entry, spokenWord) {
+      const card = document.getElementById("prepGuideCard");
+      const titleEl = document.getElementById("prepGuideTitle");
+      const bodyEl = document.getElementById("prepGuideBody");
+      if (!entry) {
+        card.style.display = "none";
+        return;
+      }
+      currentPrepWord = spokenWord;
+      titleEl.textContent = entry.title;
+      bodyEl.innerHTML = "";
+      entry.uses.forEach(u => {
+        const item = document.createElement("div");
+        item.className = "prep-usage-item";
+        item.innerHTML = `
+          <div class="prep-case-label">Requires: \${u.case}</div>
+          <div class="prep-meaning-line">\${u.meaning}</div>
+          <div class="prep-example-line">Example: \${u.example}</div>
+        `;
+        bodyEl.appendChild(item);
+      });
+      card.style.display = "block";
+    }
 
-      if (pos === "V") {
-        const subpos = tag[1];
-        const gen = tag[2];
-        const num = tag[3];
-        const person = tag[7];
-        const verbBase = primary ? cleanVerbBase(primary) : "do this";
+    document.getElementById("prepAudioBtn").addEventListener("click", () => {
+      if (currentPrepWord) speakCzech(currentPrepWord);
+    });
 
-        if (subpos === "f") {
-          return primary ? `"to ${verbBase}" — base infinitive form` : "Base infinitive form";
-        }
-        if (subpos === "i") {
-          const target = num === "P" ? "you all / let's" : "you (sg.)";
-          return `"${verbBase}!" — command directed at ${target}`;
-        }
-        if (subpos === "p") {
-          const genHint = GENDER[gen] ? ` (${GENDER[gen]})` : "";
-          const numHint = num === "P" ? "plural" : "singular";
-          return `"${verbBase}ed / did ${verbBase}" — past l-participle, ${numHint}${genHint}`;
-        }
-        if (subpos === "c") {
-          return `"would ${verbBase}" — conditional particle`;
-        }
-        if (subpos === "s") {
-          return `"${verbBase}ed / being ${verbBase}ed" — passive participle`;
-        }
+    function normalizeEnglishVerbBase(rawTranslation) {
+      if (!rawTranslation) return "";
+      const candidates = rawTranslation.split("•").map(s => s.trim().toLowerCase()).filter(Boolean);
+      let best = candidates[0] || "";
 
-        const key = (num || "") + (person || "");
-        switch (key) {
-          case "S1": return `"I ${verbBase}" (já — 1st person singular)`;
-          case "S2": return `"you ${verbBase}" (ty — 2nd person singular, informal)`;
-          case "S3": return `"he / she / it ${verbBase}s" (on/ona/ono — 3rd person singular)`;
-          case "P1": return `"we ${verbBase}" (my — 1st person plural)`;
-          case "P2": return `"you (all / formal) ${verbBase}" (vy — 2nd person plural)`;
-          case "P3": return `"they ${verbBase}" (oni/ony/ona — 3rd person plural)`;
-          default: return primary ? `"${primary}"` : "";
-        }
+      const toForm = candidates.find(c => c.startsWith("to ") && c.length > 3);
+      if (toForm) {
+        best = toForm.slice(3).trim();
+      } else if (best.startsWith("to ") && best.length > 3) {
+        best = best.slice(3).trim();
       }
 
+      const words = best.split(/\s+/);
+      let first = words[0];
+      if (first === "having") first = "have";
+      else if (first === "being") first = "be";
+      else if (first === "going") first = "go";
+      else if (first === "doing") first = "do";
+      else if (first.endsWith("ing") && first.length > 4) {
+        const stem = first.slice(0, -3);
+        if (stem.length >= 3 && stem[stem.length - 1] === stem[stem.length - 2]) {
+          first = stem.slice(0, -1);
+        } else if (["hav", "mak", "tak", "giv", "com", "writ", "liv", "lov", "mov", "us", "clos", "chang"].includes(stem)) {
+          first = stem + "e";
+        } else {
+          first = stem;
+        }
+      }
+      words[0] = first;
+      return words.join(" ");
+    }
+
+    function inflectEnglishVerb(basePhrase, mode, isNegated) {
+      if (!basePhrase) return "";
+      const words = basePhrase.split(/\s+/);
+      const main = words[0];
+      const rest = words.slice(1).join(" ");
+      const tail = rest ? " " + rest : "";
+      const irr = IRREGULAR_VERBS[main];
+
+      if (mode === "inf") {
+        return isNegated ? `"not to \${basePhrase}"` : `"to \${basePhrase}"`;
+      }
+      if (mode === "imp") {
+        return isNegated ? `"don't \${basePhrase}!"` : `"\${basePhrase}!"`;
+      }
+      if (mode === "pres3") {
+        if (main === "must") return isNegated ? `"doesn't have to\${tail}"` : `"must\${tail} / has to\${tail}"`;
+        if (main === "can") return isNegated ? `"can't\${tail}"` : `"can\${tail}"`;
+        if (isNegated) {
+          if (main === "be") return `"isn't\${tail}"`;
+          return `"doesn't \${basePhrase}"`;
+        }
+        if (irr && irr.pres3) return `"\${irr.pres3}\${tail}"`;
+        if (/(s|sh|ch|x|z|o)$/.test(main)) return `"\${main}es\${tail}"`;
+        if (/[^aeiou]y$/.test(main)) return `"\${main.slice(0, -1)}ies\${tail}"`;
+        return `"\${main}s\${tail}"`;
+      }
+      if (mode === "pres") {
+        if (main === "must") return isNegated ? `"don't have to\${tail}"` : `"must\${tail} / have to\${tail}"`;
+        if (main === "can") return isNegated ? `"can't\${tail}"` : `"can\${tail}"`;
+        if (isNegated) {
+          if (main === "be") return `"am not / aren't\${tail}"`;
+          return `"don't \${basePhrase}"`;
+        }
+        if (main === "be") return `"am / are\${tail}"`;
+        return `"\${basePhrase}"`;
+      }
+      if (mode === "pastSg" || mode === "pastPl") {
+        if (isNegated) {
+          if (main === "be") return mode === "pastSg" ? `"wasn't\${tail}"` : `"weren't\${tail}"`;
+          if (main === "can") return `"couldn't\${tail}"`;
+          if (main === "must") return `"didn't have to\${tail}"`;
+          return `"didn't \${basePhrase}"`;
+        }
+        if (irr) {
+          const pForm = mode === "pastSg" ? irr.pastSg : irr.pastPl;
+          return `"\${pForm}\${tail}"`;
+        }
+        if (main.endsWith("e")) return `"\${main}d\${tail}"`;
+        if (/[^aeiou]y$/.test(main)) return `"\${main.slice(0, -1)}ied\${tail}"`;
+        return `"\${main}ed\${tail}"`;
+      }
+      if (mode === "pp") {
+        const ppWord = irr && irr.pp ? irr.pp : (main.endsWith("e") ? main + "d" : (/[^aeiou]y$/.test(main) ? main.slice(0, -1) + "ied" : main + "ed"));
+        return isNegated ? `"not \${ppWord}\${tail}"` : `"\${ppWord}\${tail}"`;
+      }
+      return `"\${basePhrase}"`;
+    }
+
+    function getVerbPersonLabel(tag) {
+      const sub = tag[1];
+      const num = tag[3];
+      const person = tag[7];
+
+      if (sub === "f") return "Infinitive";
+      if (sub === "p") {
+        return num === "P" ? "Past (we / you pl. / they)" : "Past (I / you sg. / he-she-it)";
+      }
+      if (sub === "s") return num === "P" ? "Passive (Plural)" : "Passive (Singular)";
+      if (sub === "i") {
+        if (person === "2" && num === "S") return "2nd Sg. (ty)";
+        if (person === "1" && num === "P") return "1st Pl. (my)";
+        if (person === "2" && num === "P") return "2nd Pl. (vy)";
+        return "Imperative";
+      }
+      if (person === "1" && num === "S") return "1st Sg. (já)";
+      if (person === "2" && num === "S") return "2nd Sg. (ty)";
+      if (person === "3" && num === "S") return "3rd Sg. (on/ona/ono)";
+      if (person === "1" && num === "P") return "1st Pl. (my)";
+      if (person === "2" && num === "P") return "2nd Pl. (vy)";
+      if (person === "3" && num === "P") return "3rd Pl. (oni/ony)";
+      return "";
+    }
+
+    function formatEnglishMeaningForTag(translation, tag) {
+      if (!translation || !tag || tag.length < 5) return "";
+
+      if (tag[0] === "V") {
+        const baseVerb = normalizeEnglishVerbBase(translation);
+        if (!baseVerb) return "";
+        const sub = tag[1];
+        const num = tag[3];
+        const person = tag[7];
+        const isNegated = tag[10] === "N";
+
+        if (sub === "f") return inflectEnglishVerb(baseVerb, "inf", isNegated);
+        if (sub === "i") {
+          if (person === "1" && num === "P") return `"let's \${isNegated ? "not " : ""}\${baseVerb}!"`;
+          return inflectEnglishVerb(baseVerb, "imp", isNegated);
+        }
+        if (sub === "p") {
+          const pEng = inflectEnglishVerb(baseVerb, num === "P" ? "pastPl" : "pastSg", isNegated).replace(/^"|"$/g, "");
+          return num === "P" ? `"we / you / they \${pEng}"` : `"I / you / he / she \${pEng}"`;
+        }
+        if (sub === "s") {
+          return inflectEnglishVerb(baseVerb, "pp", isNegated);
+        }
+        if (sub === "e" || sub === "m") {
+          return isNegated ? `"not \${baseVerb}ing"` : `"while \${baseVerb}ing"`;
+        }
+        const pronMap = { "1S": "I", "2S": "you (sg.)", "3S": "he / she / it", "1P": "we", "2P": "you (pl.)", "3P": "they" };
+        const pron = pronMap[person + num] || "";
+        const vEng = inflectEnglishVerb(baseVerb, (person === "3" && num === "S") ? "pres3" : "pres", isNegated).replace(/^"|"$/g, "");
+        return pron ? `"\${pron} \${vEng}"` : `"\${vEng}"`;
+      }
+
+      const primary = translation.split("•")[0].trim();
       if (!primary) return "";
       const num = tag[3];
       const cas = tag[4];
       const pluralNote = num === "P" ? " (pl.)" : "";
 
       switch (cas) {
-        case "1": return `"${primary}"${pluralNote} — subject`;
-        case "2": return `"of / from / without ${primary}"${pluralNote}`;
-        case "3": return `"to / for / toward ${primary}"${pluralNote}`;
-        case "4": return `"${primary}"${pluralNote} — direct object`;
-        case "5": return `"O ${primary}! / hey ${primary}!"${pluralNote}`;
-        case "6": return `"about / in / on ${primary}"${pluralNote}`;
-        case "7": return `"with / by means of ${primary}"${pluralNote}`;
+        case "1": return `"\${primary}"\${pluralNote} — subject`;
+        case "2": return `"of / from / without \${primary}"\${pluralNote}`;
+        case "3": return `"to / for / toward \${primary}"\${pluralNote}`;
+        case "4": return `"\${primary}"\${pluralNote} — direct object`;
+        case "5": return `"O \${primary}! / hey \${primary}!"\${pluralNote}`;
+        case "6": return `"about / in / on \${primary}"\${pluralNote}`;
+        case "7": return `"with / by means of \${primary}"\${pluralNote}`;
         default: return "";
       }
-    }
-
-    function decodeTag(tag) {
-      if (tag.length < 5) return tag;
-      if (tag[0] === "V") {
-        const sub = SUBPOS_VERB[tag[1]] || "Verb";
-        const num = tag[3];
-        const person = tag[7];
-        const personLabel = PERSON_LABELS[(num || "") + (person || "")] || NUMBER[num] || "";
-        const genderLabel = (tag[1] === "p" || tag[1] === "s") ? (GENDER[tag[2]] || "") : "";
-        return ["Verb", sub, personLabel, genderLabel].filter(Boolean).join(" • ");
-      }
-      return [POS[tag[0]], GENDER[tag[2]], NUMBER[tag[3]], CASE[tag[4]]].filter(Boolean).join(" • ");
     }
 
     const wordInput = document.getElementById("wordInput");
@@ -444,6 +781,7 @@
       currentTranslation = "";
       document.getElementById("results").innerHTML = "";
       document.getElementById("status").textContent = "";
+      document.getElementById("prepGuideCard").style.display = "none";
       document.getElementById("translationCard").style.display = "none";
       document.getElementById("filterTabs").style.display = "none";
       document.getElementById("genderBar").style.display = "none";
@@ -488,6 +826,18 @@
       localStorage.setItem(THEME_KEY, nextTheme);
       applyTheme(nextTheme);
     });
+
+    function decodeTag(tag) {
+      if (tag.length < 5) return tag;
+      if (tag[0] === "V") {
+        const mood = VERB_SUBPOS[tag[1]] || "Verb";
+        const personLabel = getVerbPersonLabel(tag);
+        const gen = GENDER[tag[2]] || "";
+        const neg = tag[10] === "N" ? "Negated" : "";
+        return [mood, personLabel, gen, neg].filter(Boolean).join(" • ");
+      }
+      return [POS[tag[0]], GENDER[tag[2]], NUMBER[tag[3]], CASE[tag[4]]].filter(Boolean).join(" • ");
+    }
 
     function speakCzech(word) {
       if (!("speechSynthesis" in window)) {
@@ -549,7 +899,7 @@
     document.getElementById("exportCsvBtn").addEventListener("click", () => {
       const history = getHistory();
       if (!history.length) { showToast("No saved words to export"); return; }
-      const rows = [["Base Word (Lemma)", "Base English", "Inflected Form", "English Form Meaning", "Part of Speech", "Gender", "Number", "Case / Person", "Preposition / Grammar Tip", "Flashcard Prompt"]];
+      const rows = [["Base Word (Lemma)", "Base English", "Inflected Form", "Form English Meaning", "Grammar Breakdown", "Preposition Tip", "Flashcard Prompt"]];
       history.forEach(lemma => {
         const cachedRaw = localStorage.getItem(CACHE_PREFIX + lemma.toLowerCase());
         if (!cachedRaw) return;
@@ -558,31 +908,26 @@
           const meaning = parsed.translation || "";
           (parsed.forms || []).forEach(item => {
             const t = item.tag || "";
-            const pos = POS[t[0]] || "";
-            const gen = GENDER[t[2]] || "";
-            const num = NUMBER[t[3]] || "";
-            const role = t[0] === "V"
-              ? (PERSON_LABELS[(t[3] || "") + (t[7] || "")] || SUBPOS_VERB[t[1]] || "")
-              : (CASE[t[4]] || "");
-            const tip = t[0] === "V" ? (SUBPOS_VERB[t[1]] || "") : (PREPOSITIONS[t[4]] || "");
-            const formEng = formatEnglishMeaning(meaning, t);
-            const prompt = `${parsed.cleanLemma}${meaning ? ` [${meaning}]` : ""} (${[num, role, gen].filter(Boolean).join(", ")})`;
-            rows.push([parsed.cleanLemma, meaning, item.form, formEng, pos, gen, num, role, tip, prompt]);
+            const breakdown = decodeTag(t);
+            const prep = t[0] === "V" ? "" : (PREPOSITIONS[t[4]] || "");
+            const formEng = formatEnglishMeaningForTag(meaning, t);
+            const prompt = `\${parsed.cleanLemma}\${meaning ? ` [\${meaning}]` : ""} (\${breakdown})`;
+            rows.push([parsed.cleanLemma, meaning, item.form, formEng, breakdown, prep, prompt]);
           });
         } catch {}
       });
       if (rows.length <= 1) { showToast("No cached forms found"); return; }
-      const csvContent = "\uFEFF" + rows.map(r => r.map(f => `"${String(f).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const csvContent = "\uFEFF" + rows.map(r => r.map(f => `"\${String(f).replace(/"/g, '""')}"`).join(",")).join("\n");
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `czech-declensions-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.download = `czech-inflections-\${new Date().toISOString().slice(0, 10)}.csv`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      showToast(`Exported ${rows.length - 1} flashcard rows`);
+      showToast(`Exported \${rows.length - 1} flashcard rows`);
     });
 
     function copyWord(word, tagElement, originalTagText) {
@@ -598,7 +943,7 @@
         document.execCommand("copy");
         document.body.removeChild(textArea);
       }
-      showToast(`Copied "${word}"`);
+      showToast(`Copied "\${word}"`);
       tagElement.innerHTML = `<span class="copied-badge">✓ Copied</span>`;
       setTimeout(() => { tagElement.textContent = originalTagText; }, 1200);
     }
@@ -625,9 +970,10 @@
         row.className = "row";
         const readableTag = decodeTag(item.tag);
         const isVerb = item.tag && item.tag[0] === "V";
+        const isPrep = item.tag && item.tag[0] === "R";
         const caseDigit = item.tag && item.tag[4];
-        const prepText = !isVerb ? PREPOSITIONS[caseDigit] : "";
-        const formEngText = formatEnglishMeaning(currentTranslation, item.tag);
+        const prepText = (!isVerb && !isPrep) ? PREPOSITIONS[caseDigit] : "";
+        const engMeaningText = !isPrep ? formatEnglishMeaningForTag(currentTranslation, item.tag) : "";
 
         const leftGroup = document.createElement("div");
         leftGroup.className = "left-group";
@@ -653,23 +999,18 @@
         tagSpan.textContent = readableTag;
         rightGroup.appendChild(tagSpan);
 
-        if (formEngText) {
+        if (engMeaningText) {
           const engSpan = document.createElement("span");
           engSpan.className = "case-eng";
-          engSpan.textContent = formEngText;
+          engSpan.textContent = engMeaningText;
           rightGroup.appendChild(engSpan);
         }
 
         if (prepText) {
           const prepSpan = document.createElement("span");
           prepSpan.className = "prep-tip";
-          prepSpan.textContent = caseDigit === "1" || caseDigit === "5" ? prepText : `Prep: ${prepText}`;
+          prepSpan.textContent = caseDigit === "1" || caseDigit === "5" ? prepText : `Prep: \${prepText}`;
           rightGroup.appendChild(prepSpan);
-        } else if (isVerb && item.tag[7] && ["1", "2", "3"].includes(item.tag[7])) {
-          const personBadge = document.createElement("span");
-          personBadge.className = "prep-tip";
-          personBadge.textContent = PERSON_LABELS[(item.tag[3] || "") + item.tag[7]] || "";
-          if (personBadge.textContent) rightGroup.appendChild(personBadge);
         }
 
         row.appendChild(leftGroup);
@@ -690,293 +1031,12 @@
       currentForms = forms;
       currentTranslation = translation || "";
 
+      const prepEntry = getPrepositionEntry(cleanLemma) || getPrepositionEntry(rawWord);
+      renderPrepositionCard(prepEntry, cleanLemma);
+
       const sourceNote = isOfflineCache ? " (Offline saved copy)" : "";
       status.textContent = cleanLemma.toLowerCase() !== rawWord.toLowerCase()
-        ? `Base word: "${cleanLemma}" (from "${rawWord}")${sourceNote}`
-        : `Showing forms for "${cleanLemma}"${sourceNote}`;
+        ? `Base word: "\${cleanLemma}" (from "\${rawWord}")\${sourceNote}`
+        : `Showing forms for "\${cleanLemma}"\${sourceNote}`;
 
-      if (translation) {
-        translationText.textContent = translation;
-        translationCard.style.display = "block";
-      } else {
-        translationCard.style.display = "none";
-      }
-
-      const hasNumberForms = forms.some(f => f.tag && (f.tag[3] === "S" || f.tag[3] === "P"));
-      filterTabs.style.display = hasNumberForms ? "flex" : "none";
-
-      const availableGenders = new Set(forms.map(f => f.tag && f.tag[2]).filter(g => ["M", "I", "F", "N"].includes(g)));
-      if (availableGenders.size > 1) {
-        genderBar.style.display = "flex";
-        document.querySelectorAll(".gender-btn").forEach(btn => {
-          const g = btn.dataset.gender;
-          btn.style.display = (g === "ALL" || availableGenders.has(g)) ? "inline-block" : "none";
-        });
-      } else {
-        genderBar.style.display = "none";
-        activeGenderFilter = "ALL";
-        document.querySelectorAll(".gender-btn").forEach(b => b.classList.toggle("active", b.dataset.gender === "ALL"));
-      }
-      renderFilteredList();
-    }
-
-    document.querySelectorAll(".tab-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        activeNumberFilter = btn.dataset.filter;
-        renderFilteredList();
-      });
-    });
-
-    document.querySelectorAll(".gender-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".gender-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        activeGenderFilter = btn.dataset.gender;
-        renderFilteredList();
-      });
-    });
-
-    function extractLemmasFromAnalyze(analyzeData, lemmaSet) {
-      const tokens = (analyzeData && analyzeData.result && analyzeData.result[0]) ? analyzeData.result[0] : [];
-      if (!tokens.length) return;
-      const lastToken = tokens[tokens.length - 1];
-      const analyses = Array.isArray(lastToken.analyses) ? lastToken.analyses : (lastToken.lemma ? [lastToken] : []);
-      analyses.forEach(a => {
-        if (a && a.lemma) {
-          const rawCleaned = a.lemma.split("-")[0].split("_")[0].split("`")[0].trim();
-          if (rawCleaned) {
-            lemmaSet.add(rawCleaned);
-            lemmaSet.add(rawCleaned.toLowerCase());
-          }
-        }
-      });
-    }
-
-    async function fetchEnglishTranslation(czechLemma) {
-      try {
-        const transApi = ["https://", "api.mymemory.", "translated.net", "/get?q="].join("");
-        const transUrl = transApi + encodeURIComponent(czechLemma) + "&langpair=cs|en";
-        const res = await fetch(transUrl);
-        const data = await res.json();
-        const primary = data && data.responseData && data.responseData.translatedText ? data.responseData.translatedText.trim() : "";
-
-        const meanings = new Set();
-        if (primary && primary.toLowerCase() !== czechLemma.toLowerCase()) {
-          meanings.add(primary.toLowerCase());
-        }
-        if (Array.isArray(data.matches)) {
-          data.matches.forEach(m => {
-            if (m && m.translation && m.quality >= 70) {
-              const cleaned = m.translation.trim().toLowerCase();
-              if (cleaned && cleaned !== czechLemma.toLowerCase() && meanings.size < 3) {
-                meanings.add(cleaned);
-              }
-            }
-          });
-        }
-
-        if (!meanings.size) return primary || "";
-        return Array.from(meanings).join(" • ");
-      } catch {
-        return "";
-      }
-    }
-
-    async function lookupWord(rawWord) {
-      const status = document.getElementById("status");
-      const resultsDiv = document.getElementById("results");
-      const filterTabs = document.getElementById("filterTabs");
-      const genderBar = document.getElementById("genderBar");
-      const translationCard = document.getElementById("translationCard");
-
-      resultsDiv.innerHTML = "";
-      filterTabs.style.display = "none";
-      genderBar.style.display = "none";
-      translationCard.style.display = "none";
-      status.textContent = "Looking up forms & English meaning...";
-
-      const trimmed = rawWord.trim();
-      const words = trimmed.split(/\s+/);
-      const targetWord = words[words.length - 1];
-      const normalizedInput = targetWord.toLowerCase();
-      const cacheKey = CACHE_PREFIX + normalizedInput;
-
-      try {
-        const apiBase = ["https://", "lindat.mff.", "cuni.cz", "/services/morphodita/api/"].join("");
-        const lemmaSet = new Set();
-
-        const analyzeRes = await fetch(apiBase + "analyze?guesser=yes&data=" + encodeURIComponent(trimmed) + "&output=json");
-        const analyzeData = await analyzeRes.json();
-        extractLemmasFromAnalyze(analyzeData, lemmaSet);
-
-        if (trimmed !== trimmed.toLowerCase()) {
-          const lowerRes = await fetch(apiBase + "analyze?guesser=yes&data=" + encodeURIComponent(normalizedInput) + "&output=json");
-          const lowerData = await lowerRes.json();
-          extractLemmasFromAnalyze(lowerData, lemmaSet);
-        }
-
-        lemmaSet.add(targetWord);
-        lemmaSet.add(normalizedInput);
-
-        let bestLemma = normalizedInput;
-        let bestForms = [];
-
-        for (const candidateLemma of lemmaSet) {
-          const genRes = await fetch(apiBase + "generate?data=" + encodeURIComponent(candidateLemma) + "&output=json");
-          const genData = await genRes.json();
-          const forms = (genData && genData.result && genData.result[0]) ? genData.result[0] : [];
-
-          if (forms.length > bestForms.length) {
-            bestForms = forms;
-            bestLemma = candidateLemma;
-          }
-          if (bestForms.length >= 7) break;
-        }
-
-        if (!bestForms.length) {
-          status.textContent = `No forms found for "${targetWord}". Try adding Czech accents (háčky/čárky).`;
-          return;
-        }
-
-        const translation = await fetchEnglishTranslation(bestLemma);
-
-        const payload = { cleanLemma: bestLemma, forms: bestForms, translation };
-        localStorage.setItem(cacheKey, JSON.stringify(payload));
-        localStorage.setItem(CACHE_PREFIX + bestLemma.toLowerCase(), JSON.stringify(payload));
-        saveToHistory(bestLemma);
-
-        renderResults(targetWord, bestLemma, bestForms, translation, false);
-      } catch (err) {
-        const cached = localStorage.getItem(cacheKey);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          renderResults(targetWord, parsed.cleanLemma, parsed.forms, parsed.translation || "", true);
-        } else {
-          status.textContent = "Could not connect to the Czech dictionary service. Check your internet connection.";
-        }
-      }
-    }
-
-    document.getElementById("form").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const rawWord = wordInput.value.trim();
-      if (rawWord) lookupWord(rawWord);
-    });
-
-    function buildQuizPool() {
-      const history = getHistory();
-      const pool = [];
-      history.forEach(lemma => {
-        const raw = localStorage.getItem(CACHE_PREFIX + lemma.toLowerCase());
-        if (!raw) return;
-        try {
-          const parsed = JSON.parse(raw);
-          (parsed.forms || []).forEach(item => {
-            if (item.tag && item.tag.length >= 5 && (CASE[item.tag[4]] || item.tag[0] === "V")) {
-              pool.push({
-                lemma: parsed.cleanLemma,
-                translation: parsed.translation || "",
-                form: item.form,
-                tag: item.tag
-              });
-            }
-          });
-        } catch {}
-      });
-      return pool;
-    }
-
-    function loadNextQuizQuestion() {
-      quizPool = buildQuizPool();
-      const lemmaEl = document.getElementById("quizLemma");
-      const meaningEl = document.getElementById("quizMeaning");
-      const targetEl = document.getElementById("quizTarget");
-      const hintEl = document.getElementById("quizHint");
-      const feedbackEl = document.getElementById("quizFeedback");
-
-      feedbackEl.textContent = "";
-      feedbackEl.className = "quiz-feedback";
-      quizAnswerInput.value = "";
-      updateQuizClearButton();
-      quizAnswered = false;
-
-      if (!quizPool.length) {
-        lemmaEl.textContent = "No saved words yet";
-        meaningEl.textContent = "";
-        targetEl.textContent = "Look up 1 or 2 Czech words first to unlock Practice Quiz Mode.";
-        hintEl.textContent = "";
-        quizAnswerInput.disabled = true;
-        currentQuestion = null;
-        return;
-      }
-
-      quizAnswerInput.disabled = false;
-      currentQuestion = quizPool[Math.floor(Math.random() * quizPool.length)];
-      const t = currentQuestion.tag;
-      lemmaEl.textContent = currentQuestion.lemma;
-      meaningEl.textContent = currentQuestion.translation ? `(${currentQuestion.translation})` : "";
-
-      if (t[0] === "V") {
-        targetEl.textContent = decodeTag(t);
-        hintEl.textContent = formatEnglishMeaning(currentQuestion.translation, t);
-      } else {
-        targetEl.textContent = [NUMBER[t[3]], CASE[t[4]], GENDER[t[2]]].filter(Boolean).join(" • ");
-        hintEl.textContent = PREPOSITIONS[t[4]] ? `Context tip: ${PREPOSITIONS[t[4]]}` : "";
-      }
-      quizAnswerInput.focus();
-    }
-
-    document.getElementById("quizForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (!currentQuestion || quizAnswered) return;
-      const userAns = quizAnswerInput.value.trim();
-      if (!userAns) return;
-      const validAnswers = quizPool
-        .filter(q => q.lemma === currentQuestion.lemma && q.tag === currentQuestion.tag)
-        .map(q => q.form.toLowerCase());
-      const feedbackEl = document.getElementById("quizFeedback");
-      scoreTotal++;
-      quizAnswered = true;
-      if (validAnswers.includes(userAns.toLowerCase())) {
-        scoreCorrect++;
-        feedbackEl.textContent = `✓ Correct! "${currentQuestion.form}"`;
-        feedbackEl.className = "quiz-feedback correct";
-        speakCzech(currentQuestion.form);
-      } else {
-        feedbackEl.textContent = `✗ Expected: "${currentQuestion.form}"`;
-        feedbackEl.className = "quiz-feedback wrong";
-      }
-      document.getElementById("quizScore").textContent = `Score: ${scoreCorrect} / ${scoreTotal}`;
-    });
-
-    document.getElementById("quizNextBtn").addEventListener("click", loadNextQuizQuestion);
-    document.getElementById("quizListenBtn").addEventListener("click", () => { if (currentQuestion) speakCzech(currentQuestion.form); });
-
-    document.getElementById("quizToggleBtn").addEventListener("click", () => {
-      isQuizMode = !isQuizMode;
-      const btn = document.getElementById("quizToggleBtn");
-      const lookupView = document.getElementById("lookupView");
-      const quizPanel = document.getElementById("quizPanel");
-      const subtitle = document.getElementById("subtitleText");
-      if (isQuizMode) {
-        btn.classList.add("active-mode");
-        btn.textContent = "📖 Lookup";
-        lookupView.style.display = "none";
-        quizPanel.style.display = "block";
-        subtitle.textContent = "Test your Czech declensions & verb forms using saved words";
-        loadNextQuizQuestion();
-      } else {
-        btn.classList.remove("active-mode");
-        btn.textContent = "🎯 Quiz";
-        lookupView.style.display = "block";
-        quizPanel.style.display = "none";
-        subtitle.textContent = "Nouns, adjectives & verbs • Cases, persons & English meanings";
-      }
-    });
-
-    renderHistory();
-  </script>
-</body>
-</html>
+      if (
