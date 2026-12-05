@@ -312,7 +312,7 @@
       "7": "s, za, před, pod, nad, mezi"
     };
 
-    const CACHE_PREFIX = "cz_decliner_v5_";
+    const CACHE_PREFIX = "cz_decliner_v6_";
     const HISTORY_KEY = "cz_decliner_history_v1";
     const THEME_KEY = "cz_decliner_theme_v1";
     const MAX_HISTORY = 12;
@@ -639,12 +639,12 @@
 
     async function fetchEnglishTranslation(czechLemma) {
       try {
-        const transUrl = "https://translated.net" + encodeURIComponent(czechLemma) + "&langpair=cs|en";
+        const transApi = ["https://", "api.mymemory.", "translated.net", "/get?q="].join("");
+        const transUrl = transApi + encodeURIComponent(czechLemma) + "&langpair=cs|en";
         const res = await fetch(transUrl);
         const data = await res.json();
         const primary = data && data.responseData && data.responseData.translatedText ? data.responseData.translatedText.trim() : "";
 
-        // Collect top distinct alternative meanings from matches if available
         const meanings = new Set();
         if (primary && primary.toLowerCase() !== czechLemma.toLowerCase()) {
           meanings.add(primary.toLowerCase());
