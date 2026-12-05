@@ -907,226 +907,280 @@
         genderBar.style.display = "flex";
         document.
 querySelectorAll(".gender-btn").forEach(btn => {
-const g = btn.dataset.gender;
-btn.style.display = (g === "ALL" || availableGenders.has(g)) ? "inline-block" : "none";
-});
-} else {
-genderBar.style.display = "none";
-activeGenderFilter = "ALL";
-document.querySelectorAll(".gender-btn").forEach(b => b.classList.toggle("active", b.dataset.gender === "ALL"));
-}
-renderFilteredList();
-}
-document.querySelectorAll(".tab-btn").forEach(btn => {
-btn.addEventListener("click", () => {
-document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-btn.classList.add("active"); activeNumberFilter = btn.dataset.filter; renderFilteredList();
-});
-});
-document.querySelectorAll(".gender-btn").forEach(btn => {
-btn.addEventListener("click", () => {
-document.querySelectorAll(".gender-btn").forEach(b => b.classList.remove("active"));
-btn.classList.add("active"); activeGenderFilter = btn.dataset.gender; renderFilteredList();
-});
-});
-function extractLemmasFromAnalyze(analyzeData, lemmaSet) {
-const tokens = (analyzeData && analyzeData.result && analyzeData.result [0]) ? analyzeData.result [0] : ;
-if (!tokens.length) return;
-const lastToken = tokens[tokens.length - 1];
-const analyses = Array.isArray(lastToken.analyses) ? lastToken.analyses : (lastToken.lemma ? [lastToken] : []);
-analyses.forEach(a => {
-if (a && a.lemma) {
-const rawCleaned = a.lemma.split("-") [0].split("_") [0].split("`") [0].trim();
-if (rawCleaned) { lemmaSet.add(rawCleaned); lemmaSet.add(rawCleaned.toLowerCase()); }
-}
-});
-}
-async function fetchEnglishTranslation(czechLemma) {
-try {
-const transApi = ["https://", "api.mymemory.", "translated.net", "/get?q="].join("");
-const transUrl = transApi + encodeURIComponent(czechLemma) + "&langpair=cs|en";
-const res = await fetch(transUrl);
-const data = await res.json();
-const primary = data && data.responseData && data.responseData.translatedText ? data.responseData.translatedText.trim() : "";
-const meanings = new Set();
-if (primary && primary.toLowerCase() !== czechLemma.toLowerCase()) meanings.add(primary.toLowerCase());
-if (Array.isArray(data.matches)) {
-data.matches.forEach(m => {
-if (m && m.translation && m.quality >= 70) {
-const cleaned = m.translation.trim().toLowerCase();
-if (cleaned && cleaned !== czechLemma.toLowerCase() && meanings.size < 3) meanings.add(cleaned);
-}
-});
-}
-if (!meanings.size) return primary || "";
-return Array.from(meanings).join(" • ");} catch {
-return "";
-}
-}
-async function lookupWord(rawWord) {
-const status = document.getElementById("status");
-const resultsDiv = document.getElementById("results");
-const filterTabs = document.getElementById("filterTabs");
-const genderBar = document.getElementById("genderBar");
-const translationCard = document.getElementById("translationCard");
-const prepGuideCard = document.getElementById("prepGuideCard");
-resultsDiv.innerHTML = "";
-filterTabs.style.display = "none";
-genderBar.style.display = "none";
-translationCard.style.display = "none";
-prepGuideCard.style.display = "none";
-status.textContent = "Looking up forms & translation...";
-const trimmed = rawWord.trim();
-const words = trimmed.split(/\s+/);
-const targetWord = words[words.length - 1];
-const normalizedInput = targetWord.toLowerCase();
-const cacheKey = CACHE_PREFIX + normalizedInput;
-try {
-const apiBase = ["https://", "lindat.mff.", "cuni.cz", "/services/morphodita/api/"].join("");
-const lemmaSet = new Set();
-const analyzeRes = await fetch(apiBase + "analyze?guesser=yes&data=" + encodeURIComponent(trimmed) + "&output=json");
-const analyzeData = await analyzeRes.json();
-extractLemmasFromAnalyze(analyzeData, lemmaSet);
-if (trimmed !== trimmed.toLowerCase()) {
-const lowerRes = await fetch(apiBase + "analyze?guesser=yes&data=" + encodeURIComponent(normalizedInput) + "&output=json");
-const lowerData = await lowerRes.json();
-extractLemmasFromAnalyze(lowerData, lemmaSet);
-}
-lemmaSet.add(targetWord);
-lemmaSet.add(normalizedInput);
-let bestLemma = normalizedInput;
-let bestForms = [];
-for (const candidateLemma of lemmaSet) {
-const genRes = await fetch(apiBase + "generate?data=" + encodeURIComponent(candidateLemma) + "&output=json");
-const genData = await genRes.json();
-const forms = (genData && genData.result && genData.result [0]) ? genData.result [0] : ;
-if (forms.length > bestForms.length) { bestForms = forms; bestLemma = candidateLemma; }
-if (bestForms.length >= 7) break;
-}
-const prepEntry = getPrepositionEntry(bestLemma) || getPrepositionEntry(normalizedInput);
-if (!bestForms.length && !prepEntry) {
-status.textContent = No forms found for "${targetWord}". Try adding Czech accents (háčky/čárky).;
-return;
-}
-const translation = prepEntry
-? prepEntry.uses.map(u => u.meaning).join(" • ")
-: await fetchEnglishTranslation(bestLemma);
-const payload = { cleanLemma: bestLemma, forms: bestForms, translation };
-localStorage.setItem(cacheKey, JSON.stringify(payload));
-localStorage.setItem(CACHE_PREFIX + bestLemma.toLowerCase(), JSON.stringify(payload));
-saveToHistory(bestLemma);
-renderResults(targetWord, bestLemma, bestForms, translation, false);} catch (err) {
-const cached = localStorage.getItem(cacheKey);
-const prepEntry = getPrepositionEntry(normalizedInput);
-if (cached) {
-const parsed = JSON.parse(cached);
-renderResults(targetWord, parsed.cleanLemma, parsed.forms, parsed.translation || "", true);
-} else if (prepEntry) {
-const translation = prepEntry.uses.map(u => u.meaning).join(" • ");
-renderResults(targetWord, normalizedInput, [], translation, true);
-} else {
-status.textContent = "Could not connect to the Czech dictionary service. Check your internet connection.";
-}
-}
-}
-document.getElementById("form").addEventListener("submit", (e) => {
-e.preventDefault();
-const rawWord = wordInput.value.trim();
-if (rawWord) lookupWord(rawWord);
-});
-function buildQuizPool() {
-const history = getHistory();
-const pool = [];
-history.forEach(lemma => {
-const raw = localStorage.getItem(CACHE_PREFIX + lemma.toLowerCase());
-if (!raw) return;
-try {
-const parsed = JSON.parse(raw);
-(parsed.forms || []).forEach(item => {
-if (item.tag && item.tag.length >= 5 && (CASE[item.tag [4]] || item.tag [0] === "V")) {
-pool.push({ lemma: parsed.cleanLemma, translation: parsed.translation || "", form: item.form, tag: item.tag });
-}
-});
-} catch {}
-});
-return pool;
-}
-function loadNextQuizQuestion() {
-quizPool = buildQuizPool();
-const lemmaEl = document.getElementById("quizLemma");
-const meaningEl = document.getElementById("quizMeaning");
-const targetEl = document.getElementById("quizTarget");
-const hintEl = document.getElementById("quizHint");
-const feedbackEl = document.getElementById("quizFeedback");
-feedbackEl.textContent = "";
-feedbackEl.className = "quiz-feedback";
-quizAnswerInput.value = "";
-updateQuizClearButton();
-quizAnswered = false;
-if (!quizPool.length) {
-lemmaEl.textContent = "No saved words yet";
-meaningEl.textContent = "";
-targetEl.textContent = "Look up 1 or 2 Czech words first to unlock Practice Quiz Mode.";
-hintEl.textContent = "";
-quizAnswerInput.disabled = true;
-currentQuestion = null;
-return;
-}
-quizAnswerInput.disabled = false;
-currentQuestion = quizPool[Math.floor(Math.random() * quizPool.length)];
-const t = currentQuestion.tag;
-lemmaEl.textContent = currentQuestion.lemma;
-meaningEl.textContent = currentQuestion.translation ? (${currentQuestion.translation}) : "";
-targetEl.textContent = decodeTag(t);
-const engHint = formatEnglishMeaningForTag(currentQuestion.translation, t);
-const prepHint = t [0] === "V" ? "" : (PREPOSITIONS[t [4]] || "");
-hintEl.textContent = [engHint, prepHint ? Prep: ${prepHint} : ""].filter(Boolean).join(" • ");
-quizAnswerInput.focus();
-}
-document.getElementById("quizForm").addEventListener("submit", (e) => {
-e.preventDefault();
-if (!currentQuestion || quizAnswered) return;
-const userAns = quizAnswerInput.value.trim();
-if (!userAns) return;
-const validAnswers = quizPool
-.filter(q => q.lemma === currentQuestion.lemma && q.tag === currentQuestion.tag)
-.map(q => q.form.toLowerCase());
-const feedbackEl = document.getElementById("quizFeedback");
-scoreTotal++;
-quizAnswered = true;
-if (validAnswers.includes(userAns.toLowerCase())) {
-scoreCorrect++;
-feedbackEl.textContent = ✓ Correct! "${currentQuestion.form}";
-feedbackEl.className = "quiz-feedback correct";
-speakCzech(currentQuestion.form);
-} else {
-feedbackEl.textContent = ✗ Expected: "${currentQuestion.form}";
-feedbackEl.className = "quiz-feedback wrong";
-}
-document.getElementById("quizScore").textContent = Score: ${scoreCorrect} / ${scoreTotal};
-});
-document.getElementById("quizNextBtn").addEventListener("click", loadNextQuizQuestion);
-document.getElementById("quizListenBtn").addEventListener("click", () => { if (currentQuestion) speakCzech(currentQuestion.form); });
-document.getElementById("quizToggleBtn").addEventListener("click", () => {
-isQuizMode = !isQuizMode;
-const btn = document.getElementById("quizToggleBtn");
-const lookupView = document.getElementById("lookupView");
-const quizPanel = document.getElementById("quizPanel");
-const subtitle = document.getElementById("subtitleText");
-if (isQuizMode) {
-btn.classList.add("active-mode");
-btn.textContent = "📖 Lookup";
-lookupView.style.display = "none";
-quizPanel.style.display = "block";
-subtitle.textContent = "Test your Czech declensions & conjugations using saved words";
-loadNextQuizQuestion();
-} else {
-btn.classList.remove("active-mode");
-btn.textContent = "🎯 Quiz";
-lookupView.style.display = "block";
-quizPanel.style.display = "none";
-subtitle.textContent = "Nouns, adjectives, verbs & prepositions • English meanings included";
-}
-});
-renderHistory();
-</script>  
+            const g = btn.dataset.gender;
+            btn.style.display = (g === "ALL" || availableGenders.has(g)) ? "inline-block" : "none";
+          });
+        } else {
+          genderBar.style.display = "none";
+          activeGenderFilter = "ALL";
+          document.querySelectorAll(".gender-btn").forEach(b => b.classList.toggle("active", b.dataset.gender === "ALL"));
+        }
+        renderFilteredList();
+      }
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          activeNumberFilter = btn.dataset.filter;
+          renderFilteredList();
+        });
+      });
+
+      document.querySelectorAll(".gender-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".gender-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          activeGenderFilter = btn.dataset.gender;
+          renderFilteredList();
+        });
+      });
+      function extractLemmasFromAnalyze(analyzeData, lemmaSet) {
+        const tokens = (analyzeData && analyzeData.result && analyzeData.result[0]) ? analyzeData.result[0] : [];
+        if (!tokens.length) return;
+        const lastToken = tokens[tokens.length - 1];
+        const analyses = Array.isArray(lastToken.analyses) ? lastToken.analyses : (lastToken.lemma ? [lastToken] : []);
+        analyses.forEach(a => {
+          if (a && a.lemma) {
+            const rawCleaned = a.lemma.split("-")[0].split("_")[0].split("`")[0].trim();
+            if (rawCleaned) {
+              lemmaSet.add(rawCleaned);
+              lemmaSet.add(rawCleaned.toLowerCase());
+            }
+          }
+        });
+      }
+
+      async function fetchEnglishTranslation(czechLemma) {
+        try {
+          const transApi = ["https://", "api.mymemory.", "translated.net", "/get?q="].join("");
+          const transUrl = transApi + encodeURIComponent(czechLemma) + "&langpair=cs|en";
+          const res = await fetch(transUrl);
+          const data = await res.json();
+          const primary = data && data.responseData && data.responseData.translatedText ? data.responseData.translatedText.trim() : "";
+
+          const meanings = new Set();
+          if (primary && primary.toLowerCase() !== czechLemma.toLowerCase()) {
+            meanings.add(primary.toLowerCase());
+          }
+          if (Array.isArray(data.matches)) {
+            data.matches.forEach(m => {
+              if (m && m.translation && m.quality >= 70) {
+                const cleaned = m.translation.trim().toLowerCase();
+                if (cleaned && cleaned !== czechLemma.toLowerCase() && meanings.size < 3) {
+                  meanings.add(cleaned);
+                }
+              }
+            });
+          }
+
+          if (!meanings.size) return primary || "";
+          return Array.from(meanings).join(" • ");
+        } catch {
+          return "";
+        }
+      }
+
+      async function lookupWord(rawWord) {
+        const status = document.getElementById("status");
+        const resultsDiv = document.getElementById("results");
+        const filterTabs = document.getElementById("filterTabs");
+        const genderBar = document.getElementById("genderBar");
+        const translationCard = document.getElementById("translationCard");
+        const prepGuideCard = document.getElementById("prepGuideCard");
+
+        resultsDiv.innerHTML = "";
+        filterTabs.style.display = "none";
+        genderBar.style.display = "none";
+        translationCard.style.display = "none";
+        prepGuideCard.style.display = "none";
+        status.textContent = "Looking up forms & translation...";
+
+        const trimmed = rawWord.trim();
+        const words = trimmed.split(/\s+/);
+        const targetWord = words[words.length - 1];
+        const normalizedInput = targetWord.toLowerCase();
+        const cacheKey = CACHE_PREFIX + normalizedInput;
+
+        try {
+          const apiBase = ["https://", "lindat.mff.", "cuni.cz", "/services/morphodita/api/"].join("");
+          const lemmaSet = new Set();
+
+          const analyzeRes = await fetch(apiBase + "analyze?guesser=yes&data=" + encodeURIComponent(trimmed) + "&output=json");
+          const analyzeData = await analyzeRes.json();
+          extractLemmasFromAnalyze(analyzeData, lemmaSet);
+
+          if (trimmed !== trimmed.toLowerCase()) {
+            const lowerRes = await fetch(apiBase + "analyze?guesser=yes&data=" + encodeURIComponent(normalizedInput) + "&output=json");
+            const lowerData = await lowerRes.json();
+            extractLemmasFromAnalyze(lowerData, lemmaSet);
+          }
+
+          lemmaSet.add(targetWord);
+          lemmaSet.add(normalizedInput);
+
+          let bestLemma = normalizedInput;
+          let bestForms = [];
+
+          for (const candidateLemma of lemmaSet) {
+            const genRes = await fetch(apiBase + "generate?data=" + encodeURIComponent(candidateLemma) + "&output=json");
+            const genData = await genRes.json();
+            const forms = (genData && genData.result && genData.result[0]) ? genData.result[0] : [];
+
+            if (forms.length > bestForms.length) {
+              bestForms = forms;
+              bestLemma = candidateLemma;
+            }
+            if (bestForms.length >= 7) break;
+          }
+
+          const prepEntry = getPrepositionEntry(bestLemma) || getPrepositionEntry(normalizedInput);
+
+          if (!bestForms.length && !prepEntry) {
+            status.textContent = `No forms found for "${targetWord}". Try adding Czech accents (háčky/čárky).`;
+            return;
+          }
+
+          const translation = prepEntry
+            ? prepEntry.uses.map(u => u.meaning).join(" • ")
+            : await fetchEnglishTranslation(bestLemma);
+
+          const payload = { cleanLemma: bestLemma, forms: bestForms, translation };
+          localStorage.setItem(cacheKey, JSON.stringify(payload));
+          localStorage.setItem(CACHE_PREFIX + bestLemma.toLowerCase(), JSON.stringify(payload));
+          saveToHistory(bestLemma);
+
+          renderResults(targetWord, bestLemma, bestForms, translation, false);
+        } catch (err) {
+          const cached = localStorage.getItem(cacheKey);
+          const prepEntry = getPrepositionEntry(normalizedInput);
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            renderResults(targetWord, parsed.cleanLemma, parsed.forms, parsed.translation || "", true);
+          } else if (prepEntry) {
+            const translation = prepEntry.uses.map(u => u.meaning).join(" • ");
+            renderResults(targetWord, normalizedInput, [], translation, true);
+          } else {
+            status.textContent = "Could not connect to the Czech dictionary service. Check your internet connection.";
+          }
+        }
+      }
+
+      document.getElementById("form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const rawWord = wordInput.value.trim();
+        if (rawWord) lookupWord(rawWord);
+      });
+
+      function buildQuizPool() {
+        const history = getHistory();
+        const pool = [];
+        history.forEach(lemma => {
+          const raw = localStorage.getItem(CACHE_PREFIX + lemma.toLowerCase());
+          if (!raw) return;
+          try {
+            const parsed = JSON.parse(raw);
+            (parsed.forms || []).forEach(item => {
+              if (item.tag && item.tag.length >= 5 && (CASE[item.tag[4]] || item.tag[0] === "V")) {
+                pool.push({
+                  lemma: parsed.cleanLemma,
+                  translation: parsed.translation || "",
+                  form: item.form,
+                  tag: item.tag
+                });
+              }
+            });
+          } catch {}
+        });
+        return pool;
+      }
+
+      function loadNextQuizQuestion() {
+        quizPool = buildQuizPool();
+        const lemmaEl = document.getElementById("quizLemma");
+        const meaningEl = document.getElementById("quizMeaning");
+        const targetEl = document.getElementById("quizTarget");
+        const hintEl = document.getElementById("quizHint");
+        const feedbackEl = document.getElementById("quizFeedback");
+
+        feedbackEl.textContent = "";
+        feedbackEl.className = "quiz-feedback";
+        quizAnswerInput.value = "";
+        updateQuizClearButton();
+        quizAnswered = false;
+
+        if (!quizPool.length) {
+          lemmaEl.textContent = "No saved words yet";
+          meaningEl.textContent = "";
+          targetEl.textContent = "Look up 1 or 2 Czech words first to unlock Practice Quiz Mode.";
+          hintEl.textContent = "";
+          quizAnswerInput.disabled = true;
+          currentQuestion = null;
+          return;
+        }
+
+        quizAnswerInput.disabled = false;
+        currentQuestion = quizPool[Math.floor(Math.random() * quizPool.length)];
+        const t = currentQuestion.tag;
+        lemmaEl.textContent = currentQuestion.lemma;
+        meaningEl.textContent = currentQuestion.translation ? `(${currentQuestion.translation})` : "";
+        targetEl.textContent = decodeTag(t);
+        const engHint = formatEnglishMeaningForTag(currentQuestion.translation, t);
+        const prepHint = t[0] === "V" ? "" : (PREPOSITIONS[t[4]] || "");
+        hintEl.textContent = [engHint, prepHint ? `Prep: ${prepHint}` : ""].filter(Boolean).join(" • ");
+        quizAnswerInput.focus();
+      }
+
+      document.getElementById("quizForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (!currentQuestion || quizAnswered) return;
+        const userAns = quizAnswerInput.value.trim();
+        if (!userAns) return;
+        const validAnswers = quizPool
+          .filter(q => q.lemma === currentQuestion.lemma && q.tag === currentQuestion.tag)
+          .map(q => q.form.toLowerCase());
+        const feedbackEl = document.getElementById("quizFeedback");
+        scoreTotal++;
+        quizAnswered = true;
+        if (validAnswers.includes(userAns.toLowerCase())) {
+          scoreCorrect++;
+          feedbackEl.textContent = `✓ Correct! "${currentQuestion.form}"`;
+          feedbackEl.className = "quiz-feedback correct";
+          speakCzech(currentQuestion.form);
+        } else {
+          feedbackEl.textContent = `✗ Expected: "${currentQuestion.form}"`;
+          feedbackEl.className = "quiz-feedback wrong";
+        }
+        document.getElementById("quizScore").textContent = `Score: ${scoreCorrect} / ${scoreTotal}`;
+      });
+
+      document.getElementById("quizNextBtn").addEventListener("click", loadNextQuizQuestion);
+      document.getElementById("quizListenBtn").addEventListener("click", () => { if (currentQuestion) speakCzech(currentQuestion.form); });
+
+      document.getElementById("quizToggleBtn").addEventListener("click", () => {
+        isQuizMode = !isQuizMode;
+        const btn = document.getElementById("quizToggleBtn");
+        const lookupView = document.getElementById("lookupView");
+        const quizPanel = document.getElementById("quizPanel");
+        const subtitle = document.getElementById("subtitleText");
+        if (isQuizMode) {
+          btn.classList.add("active-mode");
+          btn.textContent = "📖 Lookup";
+          lookupView.style.display = "none";
+          quizPanel.style.display = "block";
+          subtitle.textContent = "Test your Czech declensions & conjugations using saved words";
+          loadNextQuizQuestion();
+        } else {
+          btn.classList.remove("active-mode");
+          btn.textContent = "🎯 Quiz";
+          lookupView.style.display = "block";
+          quizPanel.style.display = "none";
+          subtitle.textContent = "Nouns, adjectives, verbs & prepositions • English meanings included";
+        }
+      });
+
+      renderHistory();
+    </script>
+  </body>
+  </html>
+
