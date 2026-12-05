@@ -589,22 +589,48 @@
 
       try {
         const apiBase = ["https://", "lindat.mff.", "cuni.cz", "/services/morphodita/api/"].join("");
+        const normalizedInput = rawWord.toLowerCase();
 
-        const analyzeUrl = apiBase + "analyze?data=" + encodeURIComponent(rawWord) + "&output=json";
+        // Step 1: Analyze the input word (lowercased to avoid phone auto-caps)
+        const analyzeUrl = apiBase + "analyze?data=" + encodeURIComponent(normalizedInput) + "&output=json";
         const analyzeRes = await fetch(analyzeUrl);
         const analyzeData = await analyzeRes.json();
-        const detectedLemma = analyzeData && analyzeData.result && analyzeData.result[0] && analyzeData.result[0][0] ? analyzeData.result[0][0].lemma : rawWord;
-        const cleanLemma = detectedLemma.split("-")[0].split("_")[0];
 
+        const candidates = (analyzeData && analyzeData.result && analyzeData.result[0]) ? analyzeData.result[0] : [];
+        let cleanLemma = normalizedInput;
+
+        // Strip MorfFlex sense suffixes (-, _, and backtick `)
+        if (candidates.length > 0 && candidates[0].lemma) {
+          cleanLemma = candidates[0].lemma.split("-")[0].split("_")[0].split("`")[0];
+        }
+
+        // Step 2: Generate all declensions for the clean base lemma
         const genUrl = apiBase + "generate?data=" + encodeURIComponent(cleanLemma) + "&output=json";
         const genRes = await fetch(genUrl);
         const genData = await genRes.json();
-        const forms = (genData && genData.result && genData.result[0]) ? genData.result[0] : [];
+        let forms = (genData && genData.result && genData.result[0]) ? genData.result[0] : [];
+
+        // Fallback: if cleanLemma fails, try generating directly from the lowercased input
+        if (!forms.length && cleanLemma !== normalizedInput) {
+          const fallbackUrl = apiBase + "generate?data=" + encodeURIComponent(normalizedInput) + "&output=json";
+          const fallbackRes = await fetch(fallbackUrl);
+          const fallbackData = await fallbackRes.json();
+          forms = (fallbackData && fallbackData.result && fallbackData.result[0]) ? fallbackData.result[0] : [];
+          if (forms.length) cleanLemma = normalizedInput;
+        }
 
         if (!forms.length) {
           status.textContent = `No declensions found for "${rawWord}".`;
           return;
         }
+
+        const payload = { cleanLemma, forms };
+        localStorage.setItem(cacheKey, JSON.stringify(payload));
+        localStorage.setItem(CACHE_PREFIX + cleanLemma.toLowerCase(), JSON.stringify(payload));
+        saveToHistory(cleanLemma);
+
+        renderResults(rawWord, cleanLemma, forms, false);
+
 
         const payload = { cleanLemma, forms };
         localStorage.setItem(cacheKey, JSON.stringify(payload));
