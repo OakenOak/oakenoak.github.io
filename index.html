@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#000000" id="themeColorMeta" />
   <link rel="apple-touch-icon" id="appleTouchIcon" />
   <link rel="icon" type="image/png" id="faviconIcon" />
-  <title>Czech Decliner</title>
+  <title>Czech Decliner & Conjugator</title>
   <style>
     :root {
       --bg: #000000;
@@ -177,21 +177,21 @@
 <body>
   <div class="container">
     <div class="header-bar">
-      <h1>🇨🇿 Czech Declension Tool</h1>
+      <h1>🇨🇿 Czech Decliner & Conjugator</h1>
       <div class="header-controls">
         <button type="button" class="icon-btn" id="quizToggleBtn">🎯 Quiz</button>
         <button type="button" class="icon-btn" id="themeToggleBtn">☀️ White</button>
       </div>
     </div>
-    <div class="subtitle" id="subtitleText">Type any word in any case • Per-case English meanings included</div>
+    <div class="subtitle" id="subtitleText">Nouns, adjectives & verbs • Cases, persons & English meanings</div>
 
     <div id="lookupView">
       <form class="search-box" id="form">
         <div class="input-wrapper">
-          <input type="text" id="wordInput" placeholder="Any word or case (e.g., hrad, psovi, v Praze)..." required autocomplete="off" />
+          <input type="text" id="wordInput" placeholder="Any word, case, or verb (e.g., hrad, dělat, jdu)..." required autocomplete="off" />
           <button type="button" class="clear-input-btn" id="clearInputBtn" aria-label="Clear word">✕</button>
         </div>
-        <button type="submit" class="primary">Decline</button>
+        <button type="submit" class="primary">Lookup</button>
       </form>
 
       <div class="history-section" id="historySection">
@@ -243,7 +243,7 @@
         </div>
         <form class="quiz-form" id="quizForm">
           <div class="input-wrapper">
-            <input type="text" id="quizAnswerInput" placeholder="Type declined Czech word..." autocomplete="off" required />
+            <input type="text" id="quizAnswerInput" placeholder="Type inflected Czech word..." autocomplete="off" required />
             <button type="button" class="clear-input-btn" id="clearQuizInputBtn" aria-label="Clear answer">✕</button>
           </div>
           <button type="submit" class="primary">Check</button>
@@ -295,6 +295,16 @@
     })();
 
     const POS = { N: "Noun", A: "Adjective", P: "Pronoun", C: "Numeral", V: "Verb", D: "Adverb" };
+    const SUBPOS_VERB = {
+      f: "Infinitive",
+      B: "Present / Future",
+      p: "Past Participle",
+      i: "Imperative (Command)",
+      c: "Conditional",
+      s: "Passive Participle",
+      e: "Present Transgressive",
+      m: "Past Transgressive"
+    };
     const GENDER = { M: "Masc. Anim.", I: "Masc. Inanim.", F: "Feminine", N: "Neuter" };
     const NUMBER = { S: "Singular", P: "Plural", D: "Dual" };
     const CASE = {
@@ -302,6 +312,14 @@
       "3": "3. Dative (komu/čemu)", "4": "4. Accusative (koho/co)",
       "5": "5. Vocative (oslovení)", "6": "6. Locative (o kom/čem)",
       "7": "7. Instrumental (kým/čím)"
+    };
+    const PERSON_LABELS = {
+      "S1": "1st Person Sg. (já)",
+      "S2": "2nd Person Sg. (ty)",
+      "S3": "3rd Person Sg. (on / ona / ono)",
+      "P1": "1st Person Pl. (my)",
+      "P2": "2nd Person Pl. (vy)",
+      "P3": "3rd Person Pl. (oni / ony / ona)"
     };
     const PREPOSITIONS = {
       "1": "Subject form (no preposition)",
@@ -313,7 +331,7 @@
       "7": "s, za, před, pod, nad, mezi"
     };
 
-    const CACHE_PREFIX = "cz_decliner_v7_";
+    const CACHE_PREFIX = "cz_decliner_v8_";
     const HISTORY_KEY = "cz_decliner_history_v1";
     const THEME_KEY = "cz_decliner_theme_v1";
     const MAX_HISTORY = 12;
@@ -329,12 +347,56 @@
     let scoreCorrect = 0;
     let scoreTotal = 0;
 
-    // Build natural English case meaning locally (0 extra API characters)
-    function formatEnglishCaseMeaning(translation, tag) {
-      if (!translation || !tag || tag.length < 5) return "";
-      const primary = translation.split("•")[0].trim();
-      if (!primary) return "";
+    // Strip leading "to " from English verb translation for clean person phrases
+    function cleanVerbBase(english) {
+      return english.replace(/^to\s+/i, "").trim();
+    }
 
+    // Generate natural English explanation for both Nouns/Adjectives (cases) and Verbs (persons/moods)
+    function formatEnglishMeaning(translation, tag) {
+      if (!tag || tag.length < 5) return "";
+      const primary = translation ? translation.split("•")[0].trim() : "";
+      const pos = tag[0];
+
+      if (pos === "V") {
+        const subpos = tag[1];
+        const gen = tag[2];
+        const num = tag[3];
+        const person = tag[7];
+        const verbBase = primary ? cleanVerbBase(primary) : "do this";
+
+        if (subpos === "f") {
+          return primary ? `"to ${verbBase}" — base infinitive form` : "Base infinitive form";
+        }
+        if (subpos === "i") {
+          const target = num === "P" ? "you all / let's" : "you (sg.)";
+          return `"${verbBase}!" — command directed at ${target}`;
+        }
+        if (subpos === "p") {
+          const genHint = GENDER[gen] ? ` (${GENDER[gen]})` : "";
+          const numHint = num === "P" ? "plural" : "singular";
+          return `"${verbBase}ed / did ${verbBase}" — past l-participle, ${numHint}${genHint}`;
+        }
+        if (subpos === "c") {
+          return `"would ${verbBase}" — conditional particle`;
+        }
+        if (subpos === "s") {
+          return `"${verbBase}ed / being ${verbBase}ed" — passive participle`;
+        }
+
+        const key = (num || "") + (person || "");
+        switch (key) {
+          case "S1": return `"I ${verbBase}" (já — 1st person singular)`;
+          case "S2": return `"you ${verbBase}" (ty — 2nd person singular, informal)`;
+          case "S3": return `"he / she / it ${verbBase}s" (on/ona/ono — 3rd person singular)`;
+          case "P1": return `"we ${verbBase}" (my — 1st person plural)`;
+          case "P2": return `"you (all / formal) ${verbBase}" (vy — 2nd person plural)`;
+          case "P3": return `"they ${verbBase}" (oni/ony/ona — 3rd person plural)`;
+          default: return primary ? `"${primary}"` : "";
+        }
+      }
+
+      if (!primary) return "";
       const num = tag[3];
       const cas = tag[4];
       const pluralNote = num === "P" ? " (pl.)" : "";
@@ -349,6 +411,19 @@
         case "7": return `"with / by means of ${primary}"${pluralNote}`;
         default: return "";
       }
+    }
+
+    function decodeTag(tag) {
+      if (tag.length < 5) return tag;
+      if (tag[0] === "V") {
+        const sub = SUBPOS_VERB[tag[1]] || "Verb";
+        const num = tag[3];
+        const person = tag[7];
+        const personLabel = PERSON_LABELS[(num || "") + (person || "")] || NUMBER[num] || "";
+        const genderLabel = (tag[1] === "p" || tag[1] === "s") ? (GENDER[tag[2]] || "") : "";
+        return ["Verb", sub, personLabel, genderLabel].filter(Boolean).join(" • ");
+      }
+      return [POS[tag[0]], GENDER[tag[2]], NUMBER[tag[3]], CASE[tag[4]]].filter(Boolean).join(" • ");
     }
 
     const wordInput = document.getElementById("wordInput");
@@ -414,11 +489,6 @@
       applyTheme(nextTheme);
     });
 
-    function decodeTag(tag) {
-      if (tag.length < 5) return tag;
-      return [POS[tag[0]], GENDER[tag[2]], NUMBER[tag[3]], CASE[tag[4]]].filter(Boolean).join(" • ");
-    }
-
     function speakCzech(word) {
       if (!("speechSynthesis" in window)) {
         showToast("Audio not supported in this browser");
@@ -479,7 +549,7 @@
     document.getElementById("exportCsvBtn").addEventListener("click", () => {
       const history = getHistory();
       if (!history.length) { showToast("No saved words to export"); return; }
-      const rows = [["Base Word (Lemma)", "Base English", "Declined Form", "Case English Meaning", "Part of Speech", "Gender", "Number", "Case", "Preposition Tip", "Flashcard Prompt"]];
+      const rows = [["Base Word (Lemma)", "Base English", "Inflected Form", "English Form Meaning", "Part of Speech", "Gender", "Number", "Case / Person", "Preposition / Grammar Tip", "Flashcard Prompt"]];
       history.forEach(lemma => {
         const cachedRaw = localStorage.getItem(CACHE_PREFIX + lemma.toLowerCase());
         if (!cachedRaw) return;
@@ -488,15 +558,20 @@
           const meaning = parsed.translation || "";
           (parsed.forms || []).forEach(item => {
             const t = item.tag || "";
-            const pos = POS[t[0]] || "", gen = GENDER[t[2]] || "", num = NUMBER[t[3]] || "", cas = CASE[t[4]] || "";
-            const prep = PREPOSITIONS[t[4]] || "";
-            const caseEng = formatEnglishCaseMeaning(meaning, t);
-            const prompt = `${parsed.cleanLemma}${meaning ? ` [${meaning}]` : ""} (${[num, cas, gen].filter(Boolean).join(", ")})`;
-            rows.push([parsed.cleanLemma, meaning, item.form, caseEng, pos, gen, num, cas, prep, prompt]);
+            const pos = POS[t[0]] || "";
+            const gen = GENDER[t[2]] || "";
+            const num = NUMBER[t[3]] || "";
+            const role = t[0] === "V"
+              ? (PERSON_LABELS[(t[3] || "") + (t[7] || "")] || SUBPOS_VERB[t[1]] || "")
+              : (CASE[t[4]] || "");
+            const tip = t[0] === "V" ? (SUBPOS_VERB[t[1]] || "") : (PREPOSITIONS[t[4]] || "");
+            const formEng = formatEnglishMeaning(meaning, t);
+            const prompt = `${parsed.cleanLemma}${meaning ? ` [${meaning}]` : ""} (${[num, role, gen].filter(Boolean).join(", ")})`;
+            rows.push([parsed.cleanLemma, meaning, item.form, formEng, pos, gen, num, role, tip, prompt]);
           });
         } catch {}
       });
-      if (rows.length <= 1) { showToast("No cached declensions found"); return; }
+      if (rows.length <= 1) { showToast("No cached forms found"); return; }
       const csvContent = "\uFEFF" + rows.map(r => r.map(f => `"${String(f).replace(/"/g, '""')}"`).join(",")).join("\n");
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
@@ -549,9 +624,10 @@
         const row = document.createElement("div");
         row.className = "row";
         const readableTag = decodeTag(item.tag);
+        const isVerb = item.tag && item.tag[0] === "V";
         const caseDigit = item.tag && item.tag[4];
-        const prepText = PREPOSITIONS[caseDigit];
-        const caseEngText = formatEnglishCaseMeaning(currentTranslation, item.tag);
+        const prepText = !isVerb ? PREPOSITIONS[caseDigit] : "";
+        const formEngText = formatEnglishMeaning(currentTranslation, item.tag);
 
         const leftGroup = document.createElement("div");
         leftGroup.className = "left-group";
@@ -577,10 +653,10 @@
         tagSpan.textContent = readableTag;
         rightGroup.appendChild(tagSpan);
 
-        if (caseEngText) {
+        if (formEngText) {
           const engSpan = document.createElement("span");
           engSpan.className = "case-eng";
-          engSpan.textContent = caseEngText;
+          engSpan.textContent = formEngText;
           rightGroup.appendChild(engSpan);
         }
 
@@ -589,6 +665,11 @@
           prepSpan.className = "prep-tip";
           prepSpan.textContent = caseDigit === "1" || caseDigit === "5" ? prepText : `Prep: ${prepText}`;
           rightGroup.appendChild(prepSpan);
+        } else if (isVerb && item.tag[7] && ["1", "2", "3"].includes(item.tag[7])) {
+          const personBadge = document.createElement("span");
+          personBadge.className = "prep-tip";
+          personBadge.textContent = PERSON_LABELS[(item.tag[3] || "") + item.tag[7]] || "";
+          if (personBadge.textContent) rightGroup.appendChild(personBadge);
         }
 
         row.appendChild(leftGroup);
@@ -714,7 +795,7 @@
       filterTabs.style.display = "none";
       genderBar.style.display = "none";
       translationCard.style.display = "none";
-      status.textContent = "Looking up declensions & translation...";
+      status.textContent = "Looking up forms & English meaning...";
 
       const trimmed = rawWord.trim();
       const words = trimmed.split(/\s+/);
@@ -755,7 +836,7 @@
         }
 
         if (!bestForms.length) {
-          status.textContent = `No declensions found for "${targetWord}". Try adding Czech accents (háčky/čárky).`;
+          status.textContent = `No forms found for "${targetWord}". Try adding Czech accents (háčky/čárky).`;
           return;
         }
 
@@ -793,7 +874,7 @@
         try {
           const parsed = JSON.parse(raw);
           (parsed.forms || []).forEach(item => {
-            if (item.tag && item.tag.length >= 5 && CASE[item.tag[4]]) {
+            if (item.tag && item.tag.length >= 5 && (CASE[item.tag[4]] || item.tag[0] === "V")) {
               pool.push({
                 lemma: parsed.cleanLemma,
                 translation: parsed.translation || "",
@@ -836,8 +917,14 @@
       const t = currentQuestion.tag;
       lemmaEl.textContent = currentQuestion.lemma;
       meaningEl.textContent = currentQuestion.translation ? `(${currentQuestion.translation})` : "";
-      targetEl.textContent = [NUMBER[t[3]], CASE[t[4]], GENDER[t[2]]].filter(Boolean).join(" • ");
-      hintEl.textContent = PREPOSITIONS[t[4]] ? `Context tip: ${PREPOSITIONS[t[4]]}` : "";
+
+      if (t[0] === "V") {
+        targetEl.textContent = decodeTag(t);
+        hintEl.textContent = formatEnglishMeaning(currentQuestion.translation, t);
+      } else {
+        targetEl.textContent = [NUMBER[t[3]], CASE[t[4]], GENDER[t[2]]].filter(Boolean).join(" • ");
+        hintEl.textContent = PREPOSITIONS[t[4]] ? `Context tip: ${PREPOSITIONS[t[4]]}` : "";
+      }
       quizAnswerInput.focus();
     }
 
@@ -878,14 +965,14 @@
         btn.textContent = "📖 Lookup";
         lookupView.style.display = "none";
         quizPanel.style.display = "block";
-        subtitle.textContent = "Test your Czech declensions using saved words";
+        subtitle.textContent = "Test your Czech declensions & verb forms using saved words";
         loadNextQuizQuestion();
       } else {
         btn.classList.remove("active-mode");
         btn.textContent = "🎯 Quiz";
         lookupView.style.display = "block";
         quizPanel.style.display = "none";
-        subtitle.textContent = "Type any word in any case • Per-case English meanings included";
+        subtitle.textContent = "Nouns, adjectives & verbs • Cases, persons & English meanings";
       }
     });
 
