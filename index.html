@@ -328,6 +328,16 @@
       "m": "Past Transgressive",
       "c": "Conditional"
     };
+    const STYLE_VARIANT = {
+      "1": "Archaic / Literary",
+      "2": "Bookish",
+      "5": "Colloquial",
+      "6": "Colloquial / Informal",
+      "7": "Colloquial / Expressive",
+      "8": "Rare / Dialect"
+    };
+    const CACHE_PREFIX = "cz_decliner_v15_";
+    };
     const PREPOSITIONS = {
       "1": "Subject form (no preposition)",
       "2": "bez, do, od, u, z, během, kolem, vedle",
@@ -626,9 +636,20 @@
     }
 
     function getVerbPersonLabel(tag) {
-      const sub = tag[1], num = tag[3], person = tag[7];
+      const sub = tag[1], gen = tag[2], num = tag[3], person = tag[7], tense = tag[8];
       if (sub === "f") return "Infinitive";
-      if (sub === "p") return num === "P" ? "Past (we / you pl. / they)" : "Past (I / you sg. / he-she-it)";
+      if (sub === "p") {
+        if (num === "P") {
+          if (gen === "Y") return "Past Pl. (they/we/you — masc. anim.)";
+          if (gen === "T") return "Past Pl. (they/we/you — masc. inanim. / fem.)";
+          return "Past Pl. (we / you pl. / they)";
+        }
+        if (gen === "M" || gen === "Y") return "Past Sg. (I / you / he — masc.)";
+        if (gen === "Q") return "Past (she sg. / they neut. pl.)";
+        if (gen === "F") return "Past Sg. (I / you / she — fem.)";
+        if (gen === "N") return "Past Sg. (it — neut.)";
+        return "Past Sg. (I / you / he-she-it)";
+      }
       if (sub === "s") return num === "P" ? "Passive (Plural)" : "Passive (Singular)";
       if (sub === "i") {
         if (person === "2" && num === "S") return "2nd Sg. (ty)";
@@ -636,12 +657,13 @@
         if (person === "2" && num === "P") return "2nd Pl. (vy)";
         return "Imperative";
       }
-      if (person === "1" && num === "S") return "1st Sg. (já)";
-      if (person === "2" && num === "S") return "2nd Sg. (ty)";
-      if (person === "3" && num === "S") return "3rd Sg. (on/ona/ono)";
-      if (person === "1" && num === "P") return "1st Pl. (my)";
-      if (person === "2" && num === "P") return "2nd Pl. (vy)";
-      if (person === "3" && num === "P") return "3rd Pl. (oni/ony)";
+      const tensePrefix = tense === "F" ? "Future " : (tense === "P" ? "Present " : "");
+      if (person === "1" && num === "S") return tensePrefix + "1st Sg. (já)";
+      if (person === "2" && num === "S") return tensePrefix + "2nd Sg. (ty)";
+      if (person === "3" && num === "S") return tensePrefix + "3rd Sg. (on/ona/ono)";
+      if (person === "1" && num === "P") return tensePrefix + "1st Pl. (my)";
+      if (person === "2" && num === "P") return tensePrefix + "2nd Pl. (vy)";
+      if (person === "3" && num === "P") return tensePrefix + "3rd Pl. (oni/ony)";
       return "";
     }
 
@@ -650,7 +672,7 @@
       if (tag[0] === "V") {
         const baseVerb = normalizeEnglishVerbBase(translation);
         if (!baseVerb) return "";
-        const sub = tag[1], num = tag[3], person = tag[7], isNegated = tag[10] === "N";
+        const sub = tag[1], gen = tag[2], num = tag[3], person = tag[7], tense = tag[8], isNegated = tag[10] === "N";
         if (sub === "f") return inflectEnglishVerb(baseVerb, "inf", isNegated);
         if (sub === "i") {
           if (person === "1" && num === "P") return `"let's ${isNegated ? "not " : ""}${baseVerb}!"`;
@@ -658,12 +680,24 @@
         }
         if (sub === "p") {
           const pEng = inflectEnglishVerb(baseVerb, num === "P" ? "pastPl" : "pastSg", isNegated).replace(/^"|"$/g, "");
-          return num === "P" ? `"we / you / they ${pEng}"` : `"I / you / he / she ${pEng}"`;
+          if (num === "P") return `"we / you / they ${pEng}"`;
+          if (gen === "M" || gen === "Y") return `"I / you / he ${pEng} (masc.)"`;
+          if (gen === "Q") return `"she / they (neut.) ${pEng}"`;
+          if (gen === "F") return `"I / you / she ${pEng} (fem.)"`;
+          if (gen === "N") return `"it ${pEng} (neut.)"`;
+          return `"I / you / he / she ${pEng}"`;
         }
         if (sub === "s") return inflectEnglishVerb(baseVerb, "pp", isNegated);
         if (sub === "e" || sub === "m") return isNegated ? `"not ${baseVerb}ing"` : `"while ${baseVerb}ing"`;
+
         const pronMap = { "1S": "I", "2S": "you (sg.)", "3S": "he / she / it", "1P": "we", "2P": "you (pl.)", "3P": "they" };
         const pron = pronMap[person + num] || "";
+
+        if (tense === "F") {
+          const aux = isNegated ? "won't" : "will";
+          return pron ? `"${pron} ${aux} ${baseVerb}"` : `"${aux} ${baseVerb}"`;
+        }
+
         const vEng = inflectEnglishVerb(baseVerb, (person === "3" && num === "S") ? "pres3" : "pres", isNegated).replace(/^"|"$/g, "");
         return pron ? `"${pron} ${vEng}"` : `"${vEng}"`;
       }
@@ -726,12 +760,14 @@
       localStorage.setItem(THEME_KEY, nextTheme); applyTheme(nextTheme);
     });
 
-    function decodeTag(tag) {
+   function decodeTag(tag) {
       if (tag.length < 5) return tag;
+      const variant = STYLE_VARIANT[tag[14]] || "";
       if (tag[0] === "V") {
-        return [VERB_SUBPOS[tag[1]] || "Verb", getVerbPersonLabel(tag), GENDER[tag[2]] || "", tag[10] === "N" ? "Negated" : ""].filter(Boolean).join(" • ");
+        const mainType = tag[8] === "F" ? "Future" : (tag[8] === "P" && tag[1] === "B" ? "Present" : (VERB_SUBPOS[tag[1]] || "Verb"));
+        return [mainType, getVerbPersonLabel(tag), tag[10] === "N" ? "Negated" : "", variant].filter(Boolean).join(" • ");
       }
-      return [POS[tag[0]], GENDER[tag[2]], NUMBER[tag[3]], CASE[tag[4]]].filter(Boolean).join(" • ");
+      return [POS[tag[0]], GENDER[tag[2]], NUMBER[tag[3]], CASE[tag[4]], variant].filter(Boolean).join(" • ");
     }
 
     function speakCzech(word) {
@@ -1019,20 +1055,26 @@ querySelectorAll(".gender-btn").forEach(btn => {
           lemmaSet.add(targetWord);
           lemmaSet.add(normalizedInput);
 
-          let bestLemma = normalizedInput;
-          let bestForms = [];
-
-          for (const candidateLemma of lemmaSet) {
-            const genRes = await fetch(apiBase + "generate?data=" + encodeURIComponent(candidateLemma) + "&output=json");
-            const genData = await genRes.json();
-            const forms = (genData && genData.result && genData.result[0]) ? genData.result[0] : [];
-
-            if (forms.length > bestForms.length) {
-              bestForms = forms;
-              bestLemma = candidateLemma;
-            }
-            if (bestForms.length >= 7) break;
+        let bestLemma = normalizedInput;
+        let bestForms = [];
+        for (const candidateLemma of lemmaSet) {
+          const genRes = await fetch(apiBase + "generate?data=" + encodeURIComponent(candidateLemma) + "&output=json");
+          const genData = await genRes.json();
+          const rawForms = (genData && genData.result && genData.result[0]) ? genData.result[0] : [];
+          // Deduplicate exact form+tag pairs and filter out archaic/rare variants unless no standard form exists
+          const seen = new Set();
+          const cleanForms = rawForms.filter(item => {
+            if (!item.form || !item.tag) return false;
+            const key = item.form + "|" + item.tag;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+          if (cleanForms.length > bestForms.length) {
+            bestForms = cleanForms;
+            bestLemma = candidateLemma;
           }
+        }
 
           const prepEntry = getPrepositionEntry(bestLemma) || getPrepositionEntry(normalizedInput);
 
